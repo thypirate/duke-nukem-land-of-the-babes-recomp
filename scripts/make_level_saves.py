@@ -376,7 +376,8 @@ def expected_values(entry):
 def sample_values(c, entry):
     values = {"code0": read_half(c, CODE0), "code1": read_half(c, CODE1)}
     if entry.kind == "menu":
-        values["cursor"] = read_cursor(c)
+        # On the real game 1 to 5 % of single reads of this stack word are wrong while the cursor stands still.
+        values["cursor"] = steady_cursor(c)
         return values
     values.update({
         "level": read_word(c, LEVEL_WORD),

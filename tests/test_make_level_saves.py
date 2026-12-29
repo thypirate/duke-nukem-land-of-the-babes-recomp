@@ -382,6 +382,8 @@ class FakeServer:
         self.fail_save = False
         self.refuse_save = False
         self.freeze_bad = False
+        self.cursor_glitch = None  # 0 to 4: this one of every five cursor reads is wrong
+        self.cursor_reads = 0
         self._stop = False
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()
@@ -457,6 +459,10 @@ class FakeServer:
             off = addr - BASE
             if off < 0 or off + size > len(m.ram):
                 return err("address out of range")
+            if addr == CURSOR and self.cursor_glitch is not None:
+                self.cursor_reads += 1
+                if self.cursor_reads % 5 == self.cursor_glitch:
+                    return ok(hex=(4).to_bytes(size, "little").hex())
             return ok(hex=bytes(m.ram[off:off + size]).hex())
         if cmd == "write_ram":
             addr = int(str(req["addr"]), 16)
@@ -662,6 +668,15 @@ class SaveTests(unittest.TestCase):
         self.assertEqual(info["values"]["cursor"], 0)
         self.assertEqual(info["values"]["code0"], 0)
         self.assertEqual(info["values"]["code1"], -1)
+
+    def test_wrong_single_cursor_reads_do_not_fail_the_menu(self):
+        for glitch in range(5):
+            with self.subTest(glitch=glitch):
+                srv = self.server()
+                srv.cursor_glitch = glitch
+                code, out, err = self.run_script(srv, ["menu"])
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("menu: verified", out)
 
     def test_full_ring_turn_is_live(self):
         code, out, err = self.run_script(self.server(), ["2"])
