@@ -1,0 +1,615 @@
+{
+  "schema": "psxrecomp AOT methods v1",
+  "game_id": "SLUS-01002",
+  "static_output": "generated/overlays_static.c",
+  "disc_hashes": {
+    "sha1": "f57c49eac288225fe3602e279bc1379f72f7eea6"
+  },
+  "cross_image_call_roots": true,
+  "bios_resident": true,
+  "checks": [
+    {
+      "method": "words",
+      "file": "SLUS_010.02",
+      "file_offset": "0x00000800",
+      "base": "0x80010000",
+      "values": {
+        "0x80015d8c": "0x800771f8",
+        "0x80015d90": "0x800f4878",
+        "0x80044904": "0x3c028001",
+        "0x80044908": "0x3c038001",
+        "0x80044914": "0x8c425d8c",
+        "0x80044918": "0x8c635d90",
+        "0x80044954": "0x00111080",
+        "0x80044958": "0x02021021",
+        "0x8004495c": "0x8c500000",
+        "0x80044970": "0x0c0192b9",
+        "0x80044974": "0x02002021",
+        "0x800449cc": "0x3c028007",
+        "0x800449d0": "0x244203b0",
+        "0x800449d4": "0x001280c0",
+        "0x80044a04": "0x0c01123c",
+        "0x80044a7c": "0x3c058001",
+        "0x80044a80": "0x24a55608",
+        "0x80044aa4": "0x3c058001",
+        "0x80044aa8": "0x24a55618",
+        "0x80044aec": "0x0c01123c",
+        "0x80017150": "0x8c420004",
+        "0x80017158": "0x0040f809",
+        "0x800703b4": "0x80077ab8",
+        "0x800703bc": "0x800e7344"
+      }
+    },
+    {
+      "method": "pointer_strings",
+      "file": "SLUS_010.02",
+      "file_offset": "0x00000800",
+      "base": "0x80010000",
+      "table": "0x800703b0",
+      "strings": [
+        "MENU.OVR",
+        "GAME.OVR",
+        "MOVIE.OVR"
+      ],
+      "stride": 8
+    },
+    {
+      "method": "words",
+      "file": "SLUS_010.02",
+      "file_offset": "0x00000800",
+      "base": "0x80010000",
+      "values": {
+        "0x80013f4c": "0x8002e0f4",
+        "0x80013f50": "0x8002e104",
+        "0x80013f54": "0x8002e114",
+        "0x80013f58": "0x8002e124",
+        "0x80013f5c": "0x8002e134",
+        "0x80013f60": "0x8002e144",
+        "0x80013f64": "0x8002e154",
+        "0x80013f68": "0x8002e164",
+        "0x80013f6c": "0x8002e174",
+        "0x80013f70": "0x8002e184",
+        "0x80013f74": "0x8002e194",
+        "0x80013f78": "0x8002e1a4",
+        "0x80013f7c": "0x8002e1b4",
+        "0x80013f80": "0x8002e1c4",
+        "0x80013f84": "0x8002e1d4",
+        "0x80013f88": "0x8002e1e4",
+        "0x8002e104": "0x3c038007",
+        "0x8002e108": "0x3c02800f",
+        "0x8002e10c": "0x0800b87c",
+        "0x8002e110": "0x24426ae8",
+        "0x8002e114": "0x3c038007",
+        "0x8002e118": "0x3c028010",
+        "0x8002e11c": "0x0800b87c",
+        "0x8002e120": "0x2442b1d4",
+        "0x8002e124": "0x3c038007",
+        "0x8002e128": "0x3c028010",
+        "0x8002e12c": "0x0800b87c",
+        "0x8002e130": "0x24429de4",
+        "0x8002e134": "0x3c038007",
+        "0x8002e138": "0x3c028010",
+        "0x8002e13c": "0x0800b87c",
+        "0x8002e140": "0x2442b9d0",
+        "0x8002e144": "0x3c038007",
+        "0x8002e148": "0x3c028010",
+        "0x8002e14c": "0x0800b87c",
+        "0x8002e150": "0x2442a44c",
+        "0x8002e154": "0x3c038007",
+        "0x8002e158": "0x3c028010",
+        "0x8002e15c": "0x0800b87c",
+        "0x8002e160": "0x24429f48",
+        "0x8002e164": "0x3c038007",
+        "0x8002e168": "0x3c028010",
+        "0x8002e16c": "0x0800b87c",
+        "0x8002e170": "0x2442821c",
+        "0x8002e174": "0x3c038007",
+        "0x8002e178": "0x3c02800f",
+        "0x8002e17c": "0x0800b87c",
+        "0x8002e180": "0x24426d6c",
+        "0x8002e184": "0x3c038007",
+        "0x8002e188": "0x3c028010",
+        "0x8002e18c": "0x0800b87c",
+        "0x8002e190": "0x244281f0",
+        "0x8002e194": "0x3c038007",
+        "0x8002e198": "0x3c028010",
+        "0x8002e19c": "0x0800b87c",
+        "0x8002e1a0": "0x24429d9c",
+        "0x8002e1a4": "0x3c038007",
+        "0x8002e1a8": "0x3c02800f",
+        "0x8002e1ac": "0x0800b87c",
+        "0x8002e1b0": "0x24427fc8",
+        "0x8002e1b4": "0x3c038007",
+        "0x8002e1b8": "0x3c028010",
+        "0x8002e1bc": "0x0800b87c",
+        "0x8002e1c0": "0x2442bfd8",
+        "0x8002e1c4": "0x3c038007",
+        "0x8002e1c8": "0x3c028010",
+        "0x8002e1cc": "0x0800b87c",
+        "0x8002e1d0": "0x2442bbd0",
+        "0x8002e1d4": "0x3c038007",
+        "0x8002e1d8": "0x3c028010",
+        "0x8002e1dc": "0x0800b87c",
+        "0x8002e1e0": "0x244288f4",
+        "0x8002e1e4": "0x3c038007",
+        "0x8002e1e8": "0x3c028010",
+        "0x8002e1ec": "0x24428310"
+      }
+    },
+    {
+      "method": "words",
+      "file": "ZOVR/GAME.OVR",
+      "base": "0x800771f8",
+      "values": {
+        "0x800a62ac": "0x3c03800e",
+        "0x800a62b4": "0x24637534",
+        "0x800a62c8": "0x0040f809",
+        "0x800a7184": "0x3c03800e",
+        "0x800a718c": "0x24637534",
+        "0x800b097c": "0x3c07800e",
+        "0x800b0980": "0x24e775b4",
+        "0x800b099c": "0x0040f809",
+        "0x800ca850": "0x3c02800e",
+        "0x800ca854": "0x245275b4",
+        "0x800cad74": "0x3c03800e",
+        "0x800cad80": "0x24637638"
+      }
+    },
+    {
+      "method": "words",
+      "file": "SLUS_010.02",
+      "file_offset": "0x00000800",
+      "base": "0x80010000",
+      "values": {
+        "0x80017040": "0x0c005c95",
+        "0x80017258": "0x3c038006",
+        "0x8001725c": "0x2464f104",
+        "0x80017260": "0x8c62f104",
+        "0x80017264": "0x24840004",
+        "0x8001726c": "0x34420001",
+        "0x80017270": "0xac62f104",
+        "0x80017274": "0x8c820000",
+        "0x8001727c": "0x34420001",
+        "0x80017284": "0xac820000"
+      }
+    }
+  ],
+  "images": [
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/GAME.OVR"
+      ],
+      "load_addr": "0x800771f8",
+      "allow_missing": true,
+      "entries": [
+        "0x8007dbb8",
+        "0x8007e188",
+        "0x8007e208",
+        "0x8007eda8",
+        "0x8007f1bc",
+        "0x80088b88",
+        "0x8008e21c",
+        "0x8009d090",
+        "0x8009d144",
+        "0x8009d578",
+        "0x800a0a44",
+        "0x800a100c",
+        "0x800a2c28",
+        "0x800a2e60",
+        "0x800a31fc",
+        "0x800a3448",
+        "0x800b1fec",
+        "0x800b3688",
+        "0x800b441c",
+        "0x800b45b4",
+        "0x800c1298",
+        "0x800c4b60",
+        "0x800c62f0",
+        "0x800c7cc8",
+        "0x800c7cfc",
+        "0x800c7d30",
+        "0x800c7d60",
+        "0x800c7dac",
+        "0x800c7efc",
+        "0x800cb150",
+        "0x800cd8fc",
+        "0x800cdda4",
+        "0x800d137c",
+        "0x800d138c",
+        "0x800d13a8",
+        "0x800d14e0",
+        "0x800d1634",
+        "0x800d1a9c",
+        "0x800d1af0",
+        "0x800d47d8",
+        "0x800d4ac8",
+        "0x800d4b30",
+        "0x800d4b5c",
+        "0x800d4e14",
+        "0x800d54e4",
+        "0x800d5548",
+        "0x800d55d0",
+        "0x800d6efc",
+        "0x800d7bb8",
+        "0x800d85d4",
+        "0x800d8a0c",
+        "0x800d914c",
+        "0x800da464",
+        "0x800dab50",
+        "0x800dc50c",
+        "0x800de0c0",
+        "0x800de5ac",
+        "0x800deac0",
+        "0x800deeac",
+        "0x800dfda4",
+        "0x800dff84",
+        "0x800e0368",
+        "0x800e074c",
+        "0x800e7344"
+      ],
+      "note": "Entries: name table, defaults of the three level tables, direct EXE calls."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/MENU.OVR"
+      ],
+      "load_addr": "0x800771f8",
+      "allow_missing": true,
+      "entries": [
+        "0x80077340",
+        "0x80077454",
+        "0x80077ab8"
+      ],
+      "note": "Entries: name table and direct EXE calls."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/MOVIE.OVR"
+      ],
+      "load_addr": "0x800771f8",
+      "allow_missing": true,
+      "entries": [
+        "0x8007726c",
+        "0x80077380",
+        "0x80077f8c"
+      ],
+      "note": "Entries come from direct EXE calls."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/BASEOVR.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f4cb8"
+      ],
+      "note": "Entries come from the level fallback values in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL00.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f5a7c",
+        "0x800f5bd0"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL01.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f799c",
+        "0x800fa088",
+        "0x800fa14c"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL02.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f70f8",
+        "0x800f7be4",
+        "0x800f7c24"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL03.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f71b4",
+        "0x800fa50c",
+        "0x800fa5b4"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL04.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f9c34",
+        "0x800f9ebc"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL05.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f7f40",
+        "0x800f9148",
+        "0x800f9228"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL06.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f7198",
+        "0x800f79bc",
+        "0x800f7bc8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL07.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f5fcc",
+        "0x800f61e8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL08.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f564c",
+        "0x800f7410",
+        "0x800f74f8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL09.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f6ac8",
+        "0x800f8860",
+        "0x800f8c08"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL10.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f6238",
+        "0x800f75c0",
+        "0x800f763c"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL11.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f5828",
+        "0x800f6d8c",
+        "0x800f7724"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL12.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f7e58",
+        "0x800f9d18",
+        "0x800f9ec8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL13.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f6ed0",
+        "0x800f7c34"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL14.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f5e90",
+        "0x800f6358"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL23.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f487c",
+        "0x800f48d8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL24.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f487c",
+        "0x800f48d8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL28.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f487c",
+        "0x800f48d8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL29.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f4cb8",
+        "0x800f4da4"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL30.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f487c",
+        "0x800f48d8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_files",
+      "files": [
+        "ZOVR/LEVEL31.OVR"
+      ],
+      "load_addr": "0x800f4878",
+      "allow_missing": true,
+      "entries": [
+        "0x800f487c",
+        "0x800f48d8"
+      ],
+      "note": "Entries come from the level value in the three tables."
+    },
+    {
+      "method": "fixed_address_extents",
+      "allow_missing": true,
+      "extents": [
+        {
+          "file": "SLUS_010.02",
+          "file_offset": "0x00000800",
+          "base": "0x80010000",
+          "address": "0x8005f0e4",
+          "size": "0x000000c0",
+          "sha256": "c67c72888f7be1a2b0a6cc05e2bf171630140181b6b095a2bdfa20626039abb7",
+          "load_addr": "0x8005f0e4",
+          "entries": [
+            "0x8005f0e4"
+          ],
+          "dispatch_entries": [
+            "0x8005f104"
+          ],
+          "runtime_patches": [
+            {
+              "address": "0x8005f104",
+              "stock": "0x016c5820",
+              "value": "0x016c5821",
+              "reason": "start-up routine 0x80017254 sets the low bit (store at 0x80017270)"
+            },
+            {
+              "address": "0x8005f108",
+              "stock": "0x016d1020",
+              "value": "0x016d1021",
+              "reason": "start-up routine 0x80017254 sets the low bit (store at 0x80017284)"
+            }
+          ]
+        }
+      ],
+      "note": "EXE function as the game runs it, after its own start-up patch."
+    }
+  ],
+  "expected_records": 27,
+  "notes": "Generated from fixed-address overlays and verified loader, table, and function-start evidence."
+}

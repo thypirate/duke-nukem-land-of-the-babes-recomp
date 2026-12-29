@@ -1,0 +1,178 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
+Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
+Noncommercial 1.0.0). The project is young and has no features yet. Its goals, in order:
+
+1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
+   original bytes. Findings go to `scratchpad.md` with addresses and evidence.
+2. **Reproduce and test**: recompile it with PSXRecomp, check the native build against the Beetle PSX reference
+   running the same disc.
+3. **Keep the original feel.** Stable and complete first. Then 60 fps, widescreen and other options, each with a
+   switch back to the original look.
+
+The layout is PSXRecomp's New Project Layout: game code and config at the root, `psxrecomp/` as a submodule on the
+owner's fork `thypirate/psxrecomp`, branch `main`, and `recomp-ui/` (the launcher) on the fork
+`thypirate/recomp-ui`, branch `master`. The repository is `thypirate/duke-nukem-land-of-the-babes-recomp`, private
+for now.
+
+Other ports use other engines. Their framework work, build recipe, launcher and release process carry over; their
+hook sites, byte patterns and addresses do not.
+
+## Status
+
+On 29 December 2026: the first Windows build works.
+
+- With an SCPH-1001 BIOS, with OpenBIOS and with the fast boot, the game reaches the title and the main menu.
+- With OpenBIOS and with the fast boot it also entered the opening scene of the first level (Earth Defense Force
+  Base).
+- Not tested yet: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
+  Linux and macOS.
+- The build uses 4:3 and the original frame rate. There is no build kit and no release.
+  `VERSION` is 0.1.0.
+- Cold runs on levels 1, 2 and 5 reached frame 4,200 with no interpreted calls in the overlays or the EXE function
+  patched at startup. Other levels remain untested.
+
+## Disc facts
+
+- One data track (MODE2/2352), 300,941 sectors, 707,813,232 bytes. No CD audio. 445 files. The checksums are in
+  `game.toml`.
+- Boot EXE `SLUS_010.02`: load address 0x80010000, text size 0x67800, entry 0x80059A64.
+- The game supports one or two players. The main menu has New Game, Training, Dukematch, Load Game and Options.
+- The game draws 512x240 in the menu and in the level that was seen.
+- Level data: `LEVELxx.BIN` (rooms, portals, geometry), `LEVELxx.COL` (collision), `LEVELxx.TBX` (textures).
+  The formats of `.BIN` and `.COL` match the public notes on *Duke Nukem: Time to Kill*, an earlier game of the same
+  studio: all 23 `.COL` files and 22 of the 23 `.BIN` files parse with them. This suggests a shared engine
+  family. Whether the frame loop, camera and player records match is not tested. **No address from Time to Kill
+  applies here.**
+
+## Overlays
+
+Most game code is in overlays, in the folder `ZOVR`: 25 files at two fixed addresses.
+
+- Slot 0, 0x800771F8: `GAME.OVR` (513,660 bytes, most of the game), `MENU.OVR` or `MOVIE.OVR`.
+- Slot 1, 0x800F4878: the level's `LEVELxx.OVR`, or `BASEOVR.OVR` when a level has no file of its own.
+- Loader: slot table 0x80015D8C, read routine 0x800448F0, load by index 0x80044990, load by level number
+  0x80044A30. Index of the loaded file: 0x800703C8 + 2 * slot.
+- `GAME.OVR` calls level code through three tables, with the level number (0x8006E1A4) as the index: 0x800E7534,
+  0x800E75B4, 0x800E7638.
+- `[runtime] overlay_region_floor` is not set. A test on 29 December 2026 showed no gain from it.
+- `aot/overlays.json` is made from the disc files by `tools/make_overlay_list.py`. Change the script, not the list.
+  `tests/test_make_overlay_list.py` tests it with made-up data.
+- The game patches its own EXE code. The start-up routine 0x80017254 always changes two words, 0x8005F104 and
+  0x8005F108. The list declares both as `runtime_patches` and adds a dispatch entry at 0x8005F104.
+- The routine 0x8004F53C rewrites ten more words, at 0x8005B144 and 0x8005B62C to 0x8005B64C. Two of them depend on its
+  arguments, so the list does not declare them. The interpreter still handles that code.
+
+## Windows build (primary)
+
+Native build with the retcomm `cmake-clang-v1` pack (llvm-mingw clang 22, UCRT; ships cmake, ninja, zlib, SDL3 and
+Python 3.12). Work in Git Bash and source the pack's `env.sh` first in every shell: Git Bash puts its own
+`/mingw64/bin` ahead of the toolchain, and a foreign `libstdc++`/`libc++` DLL makes tools exit non-zero with no
+output (`psxrecomp/docs/WINDOWS_TOOLCHAIN_TRAPS.md`). Use the pack's `python` (or `py -3`); a bare `python` or
+`python3` outside it is the Microsoft Store stub.
+
+```bash
+source ~/.local/share/retcomm/toolchains/cmake-clang-v1/latest/env.sh
+./psxrecomp/tools/ci/build_emitters.sh --build-dir build-win-recompiler
+export PSXRECOMP_GAME="$PWD/build-win-recompiler/psxrecomp-game.exe" PSXRECOMP_BIOS="$PWD/build-win-recompiler/psxrecomp-bios.exe"
+python psxrecomp/psxrecomp_cli.py generate --config game.toml --project-root . \
+  --disc "disc/Duke Nukem - Land of the Babes (USA).cue" --bios bios/SCPH1001.BIN
+python psxrecomp/psxrecomp_cli.py rebuild --config game.toml --project-root . --build-dir build-win --no-pgo
+build-win/Duke_Nukem_Land_of_the_Babes_Recompiled.exe
+```
+
+- `--bios` on `generate` builds the retail BIOS backend, needed for the full LLE boot.
+- For a first build or after `generate`, use `rebuild`, not a bare `cmake --build`: only `rebuild` stages
+  `overlay_toolchain/`, without which overlay gaps stay interpreted.
+- Export `PSXRECOMP_GAME`/`PSXRECOMP_BIOS` so the CLI never picks stale emitters from another build folder.
+- CMake caches hold absolute paths: after moving the project, delete the build folders and rebuild.
+- Symlinks need admin on Windows, so `disc/` and `bios/` hold copies of the user's dump and BIOS.
+- Don't switch branches in a checkout while a build runs in it.
+- Build choices: `MAX_PLAYERS 2` and the PGXP build flavor are on from the start, because both are part of the
+  savestate format. PGXP does nothing until a mod switches it on. `generated/` is never committed.
+
+## Test runs
+
+- Release builds open the debug TCP server only with `PSX_DEBUG_SERVER=1`. It takes one JSON command per
+  connection. Runtime flags: `--headless`, `--no-launcher`, `--bios`, `--disc`, `--debug-port`; there is no
+  `--help`, and an unknown flag launches the game. `PSX_BIOS_HLE=0` gives the full LLE BIOS boot.
+- **Ports: this project uses 5200-5299.** Codex 5250-5269, Copilot 5270-5279, OpenCode 5280-5289; Claude uses the
+  rest. Other ports: Spider-Man 4900-4999, Circuit Breakers 4800-4899, Porsche Challenge 4700-4799, SF1 4600-4699,
+  SF2 4500-4599, SF3 43xx/44xx on this PC. Give each agent or worktree its own port, and check that the listener is
+  the process you started.
+- **Muted, controller-blocked test runs.** Set `SDL_AUDIO_DRIVER=dummy` and `SDL_AUDIODRIVER=dummy`, and block a
+  connected pad from feeding hidden runs: `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=0 SDL_XINPUT_ENABLED=0
+  SDL_JOYSTICK_RAWINPUT=0 SDL_JOYSTICK_HIDAPI=0 SDL_JOYSTICK_WGI=0 SDL_DIRECTINPUT_ENABLED=0
+  SDL_JOYSTICK_DIRECTINPUT=0 SDL_JOYSTICK_GAMEINPUT=0`.
+- At most two copies of the game at once. Only stop processes you started.
+- The run report (`psx_last_run_report.json` beside the exe) has `overlay_loader.disp_native` / `disp_interp`: the
+  quick measure of how much game code ran interpreted. Read it from a default (HLE) boot: a full LLE boot counts
+  mostly BIOS kernel code. `screenshot_file` (`path`) saves the native frame.
+- For headless runs add `internal_resolution = "1x"` under `[video]` in the `game.toml` of a copied run folder
+  (the key is not there by default): about 5 times faster than the 4x default.
+- `press` takes `port: 2` and `connected: 1`, which plugs in a second pad for two-player tests.
+
+## Beetle PSX reference
+
+The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
+
+## Layout
+
+- `disc/` and `bios/` (gitignored): the disc's `.cue` and `.bin` dump, the boot EXE the probe extracted, and
+  `bios/SCPH1001.BIN`.
+- `game.toml`, `game_options.toml`, `catalog_identity.json`, `disc_probe.json`, `.recomp.json`, `seeds/`,
+  `symbols.toml`, `psx_symbols.h`, `codegen_setup.c`, `codegen_setup.h`, `CMakeLists.txt`: title config,
+  scaffold-generated; edit by hand as evidence comes in. `game_options.toml` has no entries yet.
+- `framework_pins.txt`: scaffold snapshot of the framework pins. Submodule gitlinks are authoritative; bump
+  submodules deliberately and record why in `scratchpad.md`.
+- `tools/sync_symbols.py`: syncs `symbols.toml` into `psx_symbols.h`.
+- `generated/` (gitignored): recompiled game C, produced locally from the player's own disc. Never committed,
+  never hand-edited.
+- `mods/preloaded/`: option packages for the launcher's Mods page (none yet).
+- `assets/`: the app icon. `packaging/`, `scripts/`: packaging and project scripts.
+- `psxrecomp/`: the framework (submodule: `thypirate/psxrecomp`, branch `main`).
+- `recomp-ui/`: the launcher (submodule: `thypirate/recomp-ui`, branch `master`).
+- `VERSION`: base version 0.1.0; nothing is released.
+- `LICENSE`: MIT for this port's own code. `LICENSE-PolyForm.md`: the files from the PSXRecomp project template,
+  under the PolyForm Noncommercial License 1.0.0.
+- `scratchpad.md`, `plan.md` (local, gitignored): running notes and next steps.
+- There is no `src/`, `docs/` or `CHANGELOG.md` yet.
+
+## Rules
+
+- **Never commit** disc images, the BIOS, files extracted or unpacked from the disc, runtime dumps, savestates,
+  `generated/`, `evidence/`, `analysis/`, build trees, zips, `scratchpad.md`, `plan.md`, `why.md` or
+  `SKILL-FEEDBACK.md`. Committed paths are repo-relative, never absolute.
+- **Framework rules apply** (`psxrecomp/CLAUDE.md`): faithful core over per-game hacks, no printf debugging or log
+  files (use the debug server), unknown is acceptable, guessing is not. `psxrecomp/AGENTS.md` (Beads, `F:/` paths)
+  is the upstream author's machine setup and does not apply here. Framework fixes go only to the fork
+  `thypirate/psxrecomp`, on their own branch with a PR into `main`, never upstream, never as patch files here.
+- **Evidence over inference.** A finding cites an address plus a debug-server observation or a disassembly
+  reference; mark each line O (observed) or I (inferred). Anything else is an open question.
+- **Same feel.** Stable and complete first; options come later, each with a switch back to the original look.
+  Features clean up or smooth what the game already shows. No new effects, no AI art or upscales, no new models,
+  no online play, no change to how the game plays. No official art (logo, cover, box art) in the repo, README or
+  builds.
+- **Roles.** Claude and Codex plan and review. Only Codex refines. GitHub Copilot, OpenCode, Claude and Codex can
+  implement. The owner tests and gives every OK for a commit, push, merge or release. Copilot and OpenCode get no
+  disc data: Claude does all work that needs the disc and writes the facts into the brief.
+- **Branches and commits.** Every fix, feature or chore gets its own new branch from `main`. Commit only after the
+  owner has tested and OK'd the change; push and open PRs only when asked (push the fork first when the submodule
+  pointer moved). Subjects `feat: …`, `fix: …`, `chore: …`; the body says why and gives the evidence. Commits use
+  the GitHub noreply address. PRs are merged with merge commits; afterwards, offer to delete the branch.
+- **Non-commercial use only.** Players supply their own disc and BIOS.
+
+## Conventions
+
+- `scratchpad.md` (local) is the running log: baseline facts, findings, decisions, open questions, and a "Session
+  handoff" at the end. `plan.md` (local) holds the phases and the next steps. Read both first; update both after
+  every change or decision.
+- **Agent skills.** Load `ps1-recomp` before PSXRecomp work. It is a copy from `thypirate/psx-recomp-skills` in
+  `.claude/skills/` and `.agents/skills/` (gitignored). Re-copy it after each skills release. A new worktree doesn't
+  get it from git, so copy it in too, and name it in every Codex brief.
+- Python that reads disc data runs with `-I`; extractor output goes in `analysis/`, never next to scripts.
