@@ -369,6 +369,13 @@ static void reset_state(void)
     s_last_real_field = last_flip_field();
 }
 
+/* The savestate holds the gate as it was when it was made, so a load can open it behind our back. */
+static void after_load(void)
+{
+    s_fast = 1; /* stop() then closes the gate in every case */
+    reset_state();
+}
+
 static void activate(void)
 {
     if (!s_prev) s_prev = (uint8_t*)malloc(DNLB_RAM_BYTES);
@@ -594,7 +601,7 @@ PSX_MOD_CONSTRUCTOR(dnlb_register_smooth) {
     (void)psx_mod_register_command("dnlb_smooth", debug_command);
     (void)psx_mod_register_activation_plugin(DNLB_PLUGIN_ID, activate);
     (void)psx_mod_register_option_changed_plugin(DNLB_PLUGIN_ID, option_changed);
-    (void)psx_mod_register_savestate_plugin(DNLB_PLUGIN_ID, reset_state);
+    (void)psx_mod_register_savestate_plugin(DNLB_PLUGIN_ID, after_load);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_DRAW, draw_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, flip_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_AFTER_FLIP,

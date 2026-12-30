@@ -538,6 +538,15 @@ static void test_original(void)
     update(); CHECK(g_extra == 0, "switched on: first update"); update(); CHECK(g_extra == 1, "switched on");
     g_original = 1; (void)g_changed("frame_rate", "original");
     CHECK(g_gate == 0 && g_gpu == 1u, "switched off: normal speed"); update(); CHECK(g_extra == 0, "switched off");
+    /* A savestate made with the option at smooth holds an open gate. */
+    g_gate = 1; g_restored();
+    CHECK(g_gate == 0 && g_gpu == 1u, "original: a load closes the gate of the savestate");
+    update(); CHECK(g_logic_gate == 0 && g_gate == 0 && g_extra == 0, "original: normal speed after the load");
+    g_original = 0; (void)g_changed("frame_rate", "smooth"); update(); update();
+    g_gate = 1; g_restored(); CHECK(g_gate == 0, "smooth: a load closes the gate too");
+    update(); CHECK(g_gate == 1 && g_extra == 0, "smooth: the next update opens it again");
+    update(); CHECK(g_extra == 1, "smooth: extra pictures are back");
+    g_original = 1; (void)g_changed("frame_rate", "original"); update();
     g_original = 0; (void)g_changed("frame_rate", "smooth"); update();
     const uint16_t ring = rh(0x80072986u);
     g_switch_off_in_flip = 1; update(); g_switch_off_in_flip = 0; /* the in-game menu can switch during a flip */
