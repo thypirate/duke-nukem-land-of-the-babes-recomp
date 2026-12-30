@@ -112,16 +112,23 @@ build-win/dnlb_smooth_test.exe
 
 ## Right Stick Camera
 
-`src/dnlb_camera.c` (plugin), option package `dnlb.enhancement.right-stick-camera`: `mode`, `speed`, `invert_x`, `invert_y`.
+`src/dnlb_camera.c` (plugin), option package `dnlb.enhancement.right-stick-camera`: `mode`, `speed`, `invert_x`, `invert_y`,
+`aim_view`.
 
 - The game ignores the right stick in normal play. The hook at the camera routine 0x8004E394 (a0 camera, a1 player) adds
   an offset to the player's follow angles (player record 0x800E9D00 + 0x96C per player, yaw +0x890, pitch +0x892). The hook
-  at its end, 0x8004EA30, puts the angles back, so Duke's movement never sees them. The game does its own wall test.
-- Only the normal view (byte +0x24A = 2) turns. While aiming, the offset fades and the game's own view returns.
+  at its end, 0x8004EA30, puts the angles back. The game does its own wall test.
+- The view stays where the stick left it. When the left stick or a direction button is used, Duke's heading (+0x1C, target
+  +0x24) takes over half of the offset per update, so he walks into the view and the view does not move.
+- Option `aim_view`, `shoulder` (default) or `original`: in the aim view (byte +0x24A = 1, R1) the hook puts its own look
+  point (+0x84) and eye point (+0x94) into the camera record during the camera routine. The right stick turns Duke and his
+  aim direction, a vector at +0x120 with a copy at +0x140.
+- The game draws Duke see-through while he aims, for two reasons. 0x80022CE0: he is closer than 1024 to his camera.
+  0x80022D70: the mark 0x200000 in the word at +0x240. The hooks there change only the register, in the shoulder view.
 - `[controller] default_mode = "analog"`: the game has its own analog movement and needs an analog pad for it.
 - No mouse control in this port (owner, 30 December 2026).
 - The debug server's `set_input` with `port: 2` moves no stick, so pad 2's stick needs a real controller to test.
-- A change of the two hook lines in `game.toml` needs `generate` and a rebuild. `DNLB_CAMERA=0` switches the plugin off
+- A change of the hook lines in `game.toml` needs `generate` and a rebuild. `DNLB_CAMERA=0` switches the plugin off
   for test runs.
 - Test without the disc: the two commands above with `dnlb_camera_test`.
 
@@ -143,7 +150,7 @@ build-win/dnlb_smooth_test.exe
 
 `src/dnlb_game_menu.c` registers the look `duke_nukem` from `port-common/menu/` (`look_duke_nukem*.cpp`, font Michroma).
 
-- The rows of the page Game, and "Steady Geometry" and "Far characters" on the page Graphics, are in `dnlb_game_menu.c`.
+- The rows of the pages Game and Controls, and "Steady Geometry" and "Far characters" on the page Graphics, are in `dnlb_game_menu.c`.
   Their package, feature, option and value ids must match `mods/preloaded/packages/`. All other rows come from
   `port-common/menu/menu_look.cpp`.
 - "Steady Geometry" names the key `graphics.pgxp`. So it takes the place of the common row "PGXP precision".

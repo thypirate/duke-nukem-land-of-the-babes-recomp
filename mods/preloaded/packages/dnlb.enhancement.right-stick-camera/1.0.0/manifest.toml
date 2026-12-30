@@ -13,7 +13,7 @@ game_id = "SLUS-01002"
 [[feature]]
 id = "right_stick_camera"
 name = "Right Stick Camera"
-description = "Release the stick to return behind Duke. Aiming also brings the view back."
+description = "The view stays where you turn it. Duke turns into the view when he moves or aims."
 group = "Controls"
 default_enabled = true
 
@@ -72,6 +72,23 @@ description = "Push up to look down."
 group = "Controls"
 type = "boolean"
 default = "false"
+
+[[option]]
+feature = "right_stick_camera"
+id = "aim_view"
+label = "Aim view"
+description = "Behind the shoulder keeps Duke visible while you hold the aim button, and the right stick aims too. Original moves the camera into Duke. Needs the camera above."
+group = "Controls"
+type = "choice"
+default = "shoulder"
+
+[[option.choice]]
+value = "shoulder"
+label = "Behind the shoulder (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
 
 [[plugin]]
 feature = "right_stick_camera"
