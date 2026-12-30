@@ -49,11 +49,13 @@ mod_function_entry_funcs = [
   "0x80012344", # room renderer: puts a finished packet in the draw list
   "0x80013C08", # packet memory: waits for the GPU
   "0x8001070C", # object renderer: puts a finished packet in the draw list
+  "0x8004E394", # follow camera of one player: start
 ]
 mod_instruction_sites = [
   "0x800101E8", # Steady Geometry (src/dnlb_geometry.c): three projected corners are in the object renderer's table
   "0x80011EA8", # the same in the room renderer
   "0x80013C7C", # widescreen (src/dnlb_widescreen.c): the wait for the GPU is over
+  "0x8004EA30", # right-stick camera (src/dnlb_camera.c): end of the camera routine
 ]
 
 [runtime]
@@ -78,7 +80,7 @@ pgxp_mod_only = true
 pgxp_depth_buffer = false
 
 [controller]
-default_mode = "digital"
+default_mode = "analog" # the game's own analog movement and the right-stick camera need it
 
 # Online mount gate: digests + track count + optional TOC fingerprint
 # (see docs/NETPLAY.md).

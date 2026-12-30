@@ -34,6 +34,9 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
   original leaves out are drawn too; `Fill gaps beside the camera` switches that off. Both need the OpenGL renderer.
 - **Steady Geometry**: walls and characters no longer jitter as the camera moves, and textures bend less. It is on by
   default; `Original` on the Mods page switches it off. It is tested with the OpenGL renderer only.
+- **Right Stick Camera**: the right stick turns the view around Duke and tilts it. Let go and the view returns behind
+  him. It is on by default; the Mods page has the speed, inverted axes and `Original`, which switches it off. The game's
+  own analog movement on the left stick is on: walk at half tilt, run at full tilt. Real controllers are not tested yet.
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.

@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
-Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion and
-widescreen. Its goals, in order:
+Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion,
+widescreen, Steady Geometry and the right-stick camera. Its goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -99,6 +99,21 @@ build-win/dnlb_smooth_test.exe
 - A change of `mod_instruction_sites` in `game.toml` needs `generate` and a rebuild. `DNLB_GEOMETRY=0` switches the plugin
   off for test runs.
 - Test without the disc: the two commands above with `dnlb_geometry_test`.
+
+## Right Stick Camera
+
+`src/dnlb_camera.c` (plugin), option package `dnlb.enhancement.right-stick-camera`: `mode`, `speed`, `invert_x`, `invert_y`.
+
+- The game ignores the right stick in normal play. The hook at the camera routine 0x8004E394 (a0 camera, a1 player) adds
+  an offset to the player's follow angles (player record 0x800E9D00 + 0x96C per player, yaw +0x890, pitch +0x892). The hook
+  at its end, 0x8004EA30, puts the angles back, so Duke's movement never sees them. The game does its own wall test.
+- Only the normal view (byte +0x24A = 2) turns. While aiming, the offset fades and the game's own view returns.
+- `[controller] default_mode = "analog"`: the game has its own analog movement and needs an analog pad for it.
+- No mouse control in this port (owner, 30 December 2026).
+- The debug server's `set_input` with `port: 2` moves no stick, so pad 2's stick needs a real controller to test.
+- A change of the two hook lines in `game.toml` needs `generate` and a rebuild. `DNLB_CAMERA=0` switches the plugin off
+  for test runs.
+- Test without the disc: the two commands above with `dnlb_camera_test`.
 
 ## Disc facts
 
