@@ -157,7 +157,7 @@ int psx_mod_apply_widescreen_options(const char* aspect, const char* fill,
 {
     CHECK(strcmp(aspect, "DNLB_WIDESCREEN") == 0, "aspect option name");
     CHECK(strcmp(fill, "DNLB_SIDE_FILL") == 0, "side-fill option name");
-    CHECK(movie == NULL, "no movie option");
+    CHECK(movie && strcmp(movie, "DNLB_MOVIE_FIT") == 0, "movie option name");
     CHECK(choice == NULL, "unused aspect output");
     return g_apply_result;
 }

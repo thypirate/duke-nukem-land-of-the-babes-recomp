@@ -61,7 +61,11 @@ build-win/dnlb_smooth_test.exe
 
 - The game leaves out everything outside its view rectangle (0x8010B558). The hook at the world renderer 0x8004BB28
   widens it, and the first routine after the world (0x800549E0) or Flip puts it back, so the HUD keeps its place.
-- Only a full single-player view is widened, with its pause page. Split screens, menus and movies stay 4:3.
+- Only a full single-player view is widened, with its pause page. Split screens and menus stay 4:3.
+- Movies, option `movie_fit` (framework function `psx_mod_set_movie_fit`): the story movies are 320x208 in a 320x240
+  24-bit picture. "full" enlarges them until they reach the top and bottom, which is 87 % of the width at 16:9. Filling
+  the width would cut off 13.5 % of the height. The logos are 320x240 and keep their size. `DNLB_MOVIE_FIT=original`
+  switches it off for test runs. The `CINEPAKx.BIN` files are not movies: the 3D engine draws those scenes.
 - The wide view costs the game more CPU time, so the plugin opens the `guest_cycle_scale` gate for the world draw. When
   Smooth Motion already holds the gate open, it stays open.
 - An option change needs a restart of the game.
