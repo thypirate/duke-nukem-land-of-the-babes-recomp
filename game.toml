@@ -44,6 +44,9 @@ mod_function_entry_funcs = [
   "0x80028CCC", # match clock and score texts
   "0x8004BB28", # world renderer: draws the level of one view
   "0x800549E0", # first routine after the world: HUD and texts follow
+  "0x80011FE0", # room renderer: is this triangle drawn?
+  "0x80012100", # room renderer: is this quad drawn?
+  "0x80012344", # room renderer: puts a finished packet in the draw list
 ]
 
 [runtime]

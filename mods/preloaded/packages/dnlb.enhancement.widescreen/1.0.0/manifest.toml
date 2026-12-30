@@ -68,6 +68,15 @@ label = "Stretch edges"
 value = "repeat"
 label = "Repeat"
 
+[[option]]
+feature = "widescreen"
+id = "fill_gaps"
+label = "Fill gaps beside the camera"
+description = "Fill missing walls beside the camera in wide views only. Requires the OpenGL renderer."
+group = "Video"
+type = "boolean"
+default = "true"
+
 [[plugin]]
 feature = "widescreen"
 id = "dnlb.widescreen"
