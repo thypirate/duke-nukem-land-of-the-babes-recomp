@@ -35,6 +35,16 @@ static const uint32_t DNLB_TEXT_LAYER = 0x80053B38u;
 /* selects the normal drawing layer at the main-loop top. */
 static const uint32_t DNLB_DRAW_LAYER = 0x80053D84u;
 
+/* The draw list: 2048 slots of two words, the first and the last packet. A bit per slot, highest bit first, marks a slot
+ * in use. Closing a layer empties the list. */
+static const uint32_t DNLB_LIST_SLOTS = 0x80104F08u;
+static const uint32_t DNLB_LIST_USED = 0x80104E08u;
+/* puts packet a1 at the start of slot a0. */
+static const uint32_t DNLB_ADD_PACKET = 0x8004208Cu;
+/* where the next packet goes, and the end of the packet memory. */
+static const uint32_t DNLB_NEXT_PACKET = 0x80108F10u;
+static const uint32_t DNLB_PACKET_END = 0x80108F18u;
+
 /* Logic uses five units per field between real flips, capped at eight fields. */
 static const uint32_t DNLB_TIME_STEP = 0x80072988u;
 /* ring position, a 16-bit value from 0 through 31. */
@@ -104,6 +114,16 @@ struct DNLBText {
 };
 static struct DNLBText s_texts[8];
 static uint32_t s_text_count;
+
+/* What the logic step has drawn: messages, hints. */
+struct DNLBPacket {
+    uint32_t slot;
+    uint32_t first_word;
+    uint32_t words;
+};
+static struct DNLBPacket s_packets[512];
+static uint32_t s_packet_count;
+static uint32_t s_packet_words[8192];
 
 static uint32_t ram_read_word(const uint8_t* memory, uint32_t address)
 {
@@ -327,6 +347,52 @@ static void repeat_texts(struct CPUState* cpu)
     }
 }
 
+/* The logic step draws messages before Draw. They are in the picture that is flipped first, the extra one. */
+static void copy_logic_packets(void)
+{
+    const uint8_t* memory = memory_get_ram_ptr();
+    uint32_t words = 0;
+    s_packet_count = 0;
+    for (uint32_t slot = 0; slot < 2048u; ++slot) {
+        const uint32_t used = ram_read_word(memory, DNLB_LIST_USED + (slot >> 5) * 4u);
+        if (!(used & (0x80000000u >> (slot & 31u)))) continue;
+        uint32_t packet = ram_read_word(memory, DNLB_LIST_SLOTS + slot * 8u);
+        const uint32_t last = ram_read_word(memory, DNLB_LIST_SLOTS + slot * 8u + 4u);
+        for (;;) {
+            const uint32_t address = packet & 0x1FFFFCu;
+            const uint32_t link = ram_read_word(memory, address);
+            const uint32_t size = (link >> 24) + 1u;
+            if (s_packet_count >= sizeof s_packets / sizeof s_packets[0] ||
+                words + size > sizeof s_packet_words / sizeof s_packet_words[0] ||
+                address + size * 4u > DNLB_RAM_BYTES) {
+                return;
+            }
+            s_packets[s_packet_count++] = (struct DNLBPacket){slot, words, size};
+            memcpy(&s_packet_words[words], memory + address, size * 4u);
+            words += size;
+            if (address == (last & 0x1FFFFCu)) break;
+            packet = link;
+        }
+    }
+}
+
+/* The game's own picture gets the same packets in the same order. */
+static void repeat_logic_packets(struct CPUState* cpu)
+{
+    uint32_t address = psx_mod_read_word(DNLB_NEXT_PACKET);
+    const uint32_t end = psx_mod_read_word(DNLB_PACKET_END);
+    for (uint32_t i = s_packet_count; i-- > 0u;) {
+        const struct DNLBPacket* packet = &s_packets[i];
+        if (address + packet->words * 4u > end) break;
+        for (uint32_t k = 0; k < packet->words; ++k) {
+            psx_mod_write_word(address + k * 4u, s_packet_words[packet->first_word + k]);
+        }
+        psx_mod_call_guest(cpu, DNLB_ADD_PACKET, 0x80028C04u, packet->slot, address, 0u, 0u);
+        address += packet->words * 4u;
+    }
+    psx_mod_write_word(DNLB_NEXT_PACKET, address);
+}
+
 /* Two pictures in two fields need more CPU and GPU time than the console had. */
 static void run_fast(void)
 {
@@ -438,6 +504,7 @@ static void make_extra_picture(struct CPUState* cpu, uint32_t player_count)
 {
     s_nested = 1;
     s_two_flips = 1;
+    copy_logic_packets();
     /* Both views share one set of players and objects in Draw. */
     if (!blend_cameras(player_count)) {
         for (uint32_t player = 0; player < player_count; ++player) blend_player(player);
@@ -464,6 +531,7 @@ static void make_extra_picture(struct CPUState* cpu, uint32_t player_count)
 
     /* The game's own Draw expects the layer that the loop selects at its top. */
     psx_mod_call_guest(cpu, DNLB_DRAW_LAYER, 0x800A64D4u, 2u, 0u, 0u, 0u);
+    repeat_logic_packets(cpu);
 }
 
 /* The logic of this update is done and nothing is drawn yet. */
