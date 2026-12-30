@@ -46,9 +46,17 @@ On 29 December 2026: the first Windows build works.
   with cameras, players and objects halfway between this update and the last one, and puts the game state back.
 - Each picture then takes one field instead of two. That needs `[timing] guest_cycle_scale`, which the plugin opens only
   outside Flip.
-- No extra picture on pages, right after a load, or in scenes that flip without calling Draw (the opening of level 1).
+- No extra picture on pages and right after a load.
 - The logic step draws messages and hints before Draw, into the picture that is flipped first. The plugin copies those
   packets into the second picture too. Without that the texts flicker, for example the weapon name while L1 is held.
+- Scenes made with the 3D engine (the opening of level 1) have their own loop, 0x800B0900, and never call Draw. The disc
+  delivers camera, positions and the rotation of every limb 18.75 times a second. The hook at the world renderer
+  0x8004BB28 (return address 0x800B0A3C) draws up to three extra pictures per scene frame, a third of the way each. A camera
+  jump or a turn of more than about 20 degrees is a cut and is not blended. The hook at 0x800AFFFC opens the CPU gate
+  after the wait for the disc.
+- A skeleton (pointer at character +60) has the number of limbs in its first byte and the limbs from +68 on, 40 bytes
+  each, with the rotation as four words at +4. Duke's limb matrices come from 0x800403CC, the others' while they are drawn.
+- The story movies are video at 15 pictures a second. This method cannot make them smoother.
 - A change of `mod_function_entry_funcs` in `game.toml` needs `generate` and a rebuild.
 - Test without the disc, in the project folder:
 
