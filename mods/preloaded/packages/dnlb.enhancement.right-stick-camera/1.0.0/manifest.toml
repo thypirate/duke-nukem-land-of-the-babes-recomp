@@ -1,0 +1,78 @@
+format_version = 5
+id = "dnlb.enhancement.right-stick-camera"
+version = "1.0.0"
+name = "Right Stick Camera"
+author = "duke-nukem-land-of-the-babes-recomp"
+description = "Use the right stick to look around Duke and tilt the view."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01002"
+
+[[feature]]
+id = "right_stick_camera"
+name = "Right Stick Camera"
+description = "Release the stick to return behind Duke. Aiming also brings the view back."
+group = "Controls"
+default_enabled = true
+
+[[option]]
+feature = "right_stick_camera"
+id = "mode"
+label = "Right stick"
+description = "Original leaves the right stick unused, as on PlayStation. Left-stick analog movement stays on."
+group = "Controls"
+type = "choice"
+default = "on"
+
+[[option.choice]]
+value = "on"
+label = "Turn the camera (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
+
+[[option]]
+feature = "right_stick_camera"
+id = "speed"
+label = "Camera speed"
+description = "Set how fast the view turns and tilts."
+group = "Controls"
+type = "choice"
+default = "normal"
+
+[[option.choice]]
+value = "slow"
+label = "Slow"
+
+[[option.choice]]
+value = "normal"
+label = "Normal (default)"
+
+[[option.choice]]
+value = "fast"
+label = "Fast"
+
+[[option]]
+feature = "right_stick_camera"
+id = "invert_x"
+label = "Invert left and right"
+description = "Push right to look left."
+group = "Controls"
+type = "boolean"
+default = "false"
+
+[[option]]
+feature = "right_stick_camera"
+id = "invert_y"
+label = "Invert up and down"
+description = "Push up to look down."
+group = "Controls"
+type = "boolean"
+default = "false"
+
+[[plugin]]
+feature = "right_stick_camera"
+id = "dnlb.camera"
