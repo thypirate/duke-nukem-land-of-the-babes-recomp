@@ -107,6 +107,7 @@ static void cleanup_entry(struct CPUState* cpu, uint32_t address)
 {
     (void)cpu;
     if (!s_active) return;
+    if (address == DNLB_FLIP) dnlb_near_clip_flip();
     if (!in_wide_scene()) s_wide_scene = 0;
     /* With the menu code loaded, the rectangle's address holds something else. */
     if (s_widened && game_loaded()) {

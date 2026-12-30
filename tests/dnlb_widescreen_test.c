@@ -20,6 +20,7 @@ static int g_manual_transport;
 static int g_near_activate_calls;
 static int g_near_reset_calls;
 static int g_near_load_calls;
+static int g_near_flip_calls;
 static int g_fill_option_choice;
 static int g_near_env_override;
 static int g_reads;
@@ -201,6 +202,11 @@ void dnlb_near_clip_reset(void)
 void dnlb_near_clip_after_load(void)
 {
     ++g_near_load_calls;
+}
+
+void dnlb_near_clip_flip(void)
+{
+    ++g_near_flip_calls;
 }
 
 void psx_mod_set_world_scene_predicate(PSXModWorldScenePredicate predicate)
@@ -534,6 +540,12 @@ static void test_near_clip_connection(void)
     reset_game();
     CHECK(g_near_clip == 1 && g_manual_transport == 1,
           "wide activation enables near clip and manual transport");
+    g_near_flip_calls = 0;
+    call_hook(0x8004BB28u);
+    call_hook(0x800549E0u);
+    CHECK(g_near_flip_calls == 0, "the world draw is not a Flip");
+    call_hook(0x80053BC4u);
+    CHECK(g_near_flip_calls == 1, "the near clip hears of every Flip");
 
     reset_game();
     g_fill_option_choice = 1;

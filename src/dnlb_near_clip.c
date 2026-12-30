@@ -56,12 +56,28 @@ static struct {
     float near_z;
 } s_pending;
 
+/* The framework throws a marked packet away when it has no projection for it. With light tracking nothing takes the
+ * mark off when the game builds another packet at the same address, so a normal polygon with the same command word
+ * would be missing. The game builds in two buffers in turn: at a Flip, the packets of the picture before are drawn. */
+enum { DNLB_MARKS_PER_PICTURE = 256 };
+static struct {
+    unsigned count;
+    uint32_t command[DNLB_MARKS_PER_PICTURE];
+} s_marks[2];
+static unsigned s_picture; /* the list of the picture the game builds now */
+
 static atomic_uint_least64_t s_tested, s_closer, s_filled, s_linked;
 static atomic_uint_least64_t s_attach_failures, s_other_sizes;
 
 static void increment(atomic_uint_least64_t* counter)
 {
     atomic_fetch_add_explicit(counter, 1, memory_order_relaxed);
+}
+
+static void forget_marks(void)
+{
+    s_marks[0].count = 0;
+    s_marks[1].count = 0;
 }
 
 static int16_t lo16(uint32_t word)
@@ -230,6 +246,8 @@ static int test_wall(struct CPUState* cpu, unsigned count)
     const int32_t limit = (int32_t)psx_mod_read_word(context + DNLB_CONTEXT_DEPTH_LIMIT);
     if ((int32_t)(candidate.max_depth >> 2) >= limit) return 0;
     if (!missing_face(&candidate, count, cpu->gpr[23], mode)) return 0;
+    /* A wall whose mark cannot be remembered stays with the game. */
+    if (s_marks[s_picture].count == DNLB_MARKS_PER_PICTURE) return 0;
     accept_wall(cpu, &candidate, count, h);
     return 1;
 }
@@ -267,16 +285,25 @@ static void link_entry(struct CPUState* cpu, uint32_t address)
             increment(&s_attach_failures);
         }
     }
-    (void)psx_mod_pgxp_require_projection(
-        packet + DNLB_PACKET_COMMAND_OFFSET,
-        psx_mod_read_word(packet + DNLB_PACKET_COMMAND_OFFSET));
+    const uint32_t command = packet + DNLB_PACKET_COMMAND_OFFSET;
+    (void)psx_mod_pgxp_require_projection(command, psx_mod_read_word(command));
+    s_marks[s_picture].command[s_marks[s_picture].count++] = command;
     cpu->gpr[21] = DNLB_BACK_SLOT;
     increment(&s_linked);
+}
+
+void dnlb_near_clip_flip(void)
+{
+    s_picture ^= 1u;
+    while (s_marks[s_picture].count) {
+        pgxp_invalidate_word(s_marks[s_picture].command[--s_marks[s_picture].count]);
+    }
 }
 
 void dnlb_near_clip_activate(int on)
 {
     s_pending.count = 0;
+    forget_marks();
     const int was_active = atomic_exchange(&s_active, on != 0);
     psx_mod_set_near_clip(on != 0);
     /* The framework resets transport before activation. Preserve other plugins' opt-in. */
@@ -286,13 +313,16 @@ void dnlb_near_clip_activate(int on)
 void dnlb_near_clip_reset(void)
 {
     s_pending.count = 0;
+    forget_marks();
     s_active = 0;
     psx_mod_set_near_clip(0);
 }
 
+/* The framework drops all marks itself at a load. */
 void dnlb_near_clip_after_load(void)
 {
     s_pending.count = 0;
+    forget_marks();
 }
 
 static unsigned long long read_count(const atomic_uint_least64_t* counter)
