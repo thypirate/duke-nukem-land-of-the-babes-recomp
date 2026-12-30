@@ -47,6 +47,8 @@ On 29 December 2026: the first Windows build works.
 - Each picture then takes one field instead of two. That needs `[timing] guest_cycle_scale`, which the plugin opens only
   outside Flip.
 - No extra picture on pages, right after a load, or in scenes that flip without calling Draw (the opening of level 1).
+- The logic step draws messages and hints before Draw, into the picture that is flipped first. The plugin copies those
+  packets into the second picture too. Without that the texts flicker, for example the weapon name while L1 is held.
 - A change of `mod_function_entry_funcs` in `game.toml` needs `generate` and a rebuild.
 - Test without the disc, in the project folder:
 

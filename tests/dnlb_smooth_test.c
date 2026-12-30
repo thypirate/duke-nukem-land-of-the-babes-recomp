@@ -81,7 +81,7 @@ int psx_mod_option_bool(int choice, const char* env)
 }
 
 /* ---- the made-up game ---- */
-enum { EV_DRAW, EV_LAYER5, EV_TEXT, EV_PREFLIP, EV_FLIP, EV_LAYER2 };
+enum { EV_DRAW, EV_LAYER5, EV_TEXT, EV_PREFLIP, EV_FLIP, EV_LAYER2, EV_PACKET };
 static struct { int kind; uint32_t v[7]; } g_events[128];
 static int g_event_count, g_extra, g_draws, g_draw_gate, g_draw_gpu, g_flip_gate, g_logic_gate, g_sounds;
 static int g_draw_cost, g_text_count, g_switch_off_in_flip, g_load_in_flip;
@@ -89,6 +89,40 @@ static uint32_t g_field, g_other_vsync;
 static CPUState g_cpu;
 
 static uint32_t call(uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);
+
+/* The draw list: first and last packet per slot, a bit per slot in use. */
+#define LIST 0x80104F08u
+#define LIST_USED 0x80104E08u
+#define PACKETS 0x80130000u
+static struct { uint32_t slot, v[3]; } g_shown[2][600]; /* what the draw list holds at the two Draws of an update */
+static int g_shown_count[2], g_show;
+
+static void add_packet(uint32_t slot, uint32_t packet)
+{
+    const uint32_t entry = LIST + slot * 8u, used = LIST_USED + (slot >> 5) * 4u, bit = 0x80000000u >> (slot & 31u);
+    if (rr(used) & bit) wr(packet, (rr(packet) & 0xFF000000u) | (rr(entry) & 0xFFFFFFu));
+    else { wr(entry + 4u, packet); wr(used, rr(used) | bit); }
+    wr(entry, packet);
+}
+
+static void show_list(void)
+{
+    if (g_show > 1) return;
+    int n = 0;
+    for (uint32_t slot = 0; slot < 2048u; ++slot) {
+        if (!(rr(LIST_USED + (slot >> 5) * 4u) & (0x80000000u >> (slot & 31u)))) continue;
+        uint32_t packet = rr(LIST + slot * 8u);
+        while (n < 600) {
+            g_shown[g_show][n].slot = slot;
+            for (uint32_t i = 0; i < 3u; ++i) g_shown[g_show][n].v[i] = rr(packet + 4u + i * 4u);
+            ++n;
+            if (packet == rr(LIST + slot * 8u + 4u)) break;
+            packet = 0x80000000u | (rr(packet) & 0xFFFFFFu);
+        }
+    }
+    g_shown_count[g_show++] = n;
+    for (uint32_t i = 0; i < 64u; ++i) wr(LIST_USED + i * 4u, 0u); /* Draw closes the layer */
+}
 
 static void event(int kind)
 {
@@ -98,6 +132,7 @@ static void event(int kind)
 static void game_draw(void)
 {
     event(EV_DRAW);
+    show_list();
     ++g_draws; g_draw_gate = g_gate; g_draw_gpu = (int)g_gpu;
     memcpy(g_seen, g_ram, sizeof g_ram);
     g_field += (uint32_t)g_draw_cost;
@@ -147,6 +182,7 @@ static uint32_t call(uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1, u
     case 0x80053B38u: event(EV_LAYER5); CHECK(a0 == 5u, "text layer"); break;
     case 0x80053D84u: event(EV_LAYER2); CHECK(a0 == 2u, "draw layer"); break;
     case 0x80053A94u: event(EV_PREFLIP); break;
+    case 0x8004208Cu: event(EV_PACKET); add_packet(a0, g_cpu.gpr[5]); break;
     case 0x80028CCCu:
         event(EV_TEXT);
         for (uint32_t i = 0; i < 4u; ++i) g_events[g_event_count - 1].v[i] = g_cpu.gpr[4 + i];
@@ -167,7 +203,9 @@ uint32_t psx_mod_call_guest(struct CPUState* cpu, uint32_t function, uint32_t ra
                             uint32_t a2, uint32_t a3)
 {
     CHECK(cpu == &g_cpu, "cpu passed on");
+    const CPUState before = g_cpu;
     const uint32_t result = call(function, ra, a0, a1, a2, a3);
+    g_cpu = before; /* the runtime puts the registers back */
     if (function == 0x80053BC4u && g_load_in_flip) {
         wr(0x80072988u, 35u);
         wh(0x80072986u, 12u);
@@ -187,7 +225,7 @@ uint32_t psx_mod_call_guest(struct CPUState* cpu, uint32_t function, uint32_t ra
 static void update(void)
 {
     memcpy(g_after_logic, g_ram, sizeof g_ram);
-    g_event_count = 0; g_extra = 0; g_plugin_writes = 0;
+    g_event_count = 0; g_extra = 0; g_plugin_writes = 0; g_show = 0; g_shown_count[0] = g_shown_count[1] = 0;
     (void)call(0x800CAC94u, 0x800A677Cu, 0, 0, 0, 0);
     for (int i = 0; i < g_text_count; ++i) {
         for (uint32_t k = 0; k < 3u; ++k) wr(STACK + 16u + k * 4u, (uint32_t)i * 10u + 5u + k);
@@ -353,6 +391,65 @@ static void test_order_and_texts(void)
     wh(0x800E8202u, 1u); g_text_count = 0; update();
     wh(0x800E8202u, 0u); update(); update();
     CHECK(g_event_count == 8, "no stale text after a page");
+}
+
+/* The logic step draws a packet, for example a letter of a message. */
+static void logic_packet(uint32_t slot, uint32_t words, uint32_t v)
+{
+    const uint32_t packet = rr(0x80108F10u);
+    wr(packet, (words << 24) | 0x123456u);
+    for (uint32_t i = 0; i < words; ++i) wr(packet + 4u + i * 4u, v + i);
+    wr(0x80108F10u, packet + 4u + words * 4u);
+    add_packet(slot, packet);
+}
+
+static void packet_memory(uint32_t bytes) { wr(0x80108F10u, PACKETS); wr(0x80108F18u, PACKETS + bytes); }
+
+static void expect_same_packets(int count, const char* name)
+{
+    CHECK(g_shown_count[0] == count && g_shown_count[1] == count, name);
+    for (int i = 0; i < count; ++i) {
+        CHECK(memcmp(&g_shown[0][i], &g_shown[1][i], sizeof g_shown[0][i]) == 0, name);
+    }
+}
+
+/* Messages are drawn before Draw, so without help only the first picture of the update has them. */
+static void test_logic_packets(void)
+{
+    start(1);
+    packet_memory(0x8000u); logic_packet(1u, 9u, 100u); update();
+    CHECK(g_shown_count[0] == 1 && g_show == 1, "one picture shows its messages by itself");
+    packet_memory(0x8000u); update();
+    expect_same_packets(0, "no old message");
+    CHECK(rr(0x80108F10u) == PACKETS, "no packet memory used without a message");
+
+    packet_memory(0x8000u);
+    logic_packet(1u, 9u, 100u); logic_packet(1u, 3u, 200u); logic_packet(1u, 9u, 300u);
+    logic_packet(0u, 4u, 400u); logic_packet(31u, 4u, 500u); logic_packet(32u, 4u, 600u); logic_packet(2047u, 4u, 700u);
+    const uint32_t used = rr(0x80108F10u) - PACKETS;
+    update();
+    expect_same_packets(7, "both pictures show the same messages");
+    CHECK(g_shown[1][1].v[0] == 300u && g_shown[1][3].v[0] == 100u, "same order in a slot");
+    CHECK(rr(0x80108F10u) == PACKETS + 2u * used, "the next packet goes behind the copies");
+    CHECK(g_events[4].kind == EV_LAYER2 && g_events[5].kind == EV_PACKET, "the layer is open for the copies");
+
+    packet_memory(100u); logic_packet(1u, 9u, 100u); logic_packet(1u, 9u, 200u); update();
+    CHECK(g_shown_count[1] == 0 && rr(0x80108F10u) == PACKETS + 80u, "no copy beyond the packet memory");
+    packet_memory(120u); logic_packet(1u, 9u, 100u); logic_packet(1u, 9u, 200u); update();
+    CHECK(g_shown_count[1] == 1 && rr(0x80108F10u) == PACKETS + 120u, "packet memory used to its end");
+
+    packet_memory(0x8000u);
+    for (uint32_t i = 0; i < 513u; ++i) logic_packet(1u, 3u, i);
+    update();
+    CHECK(g_shown_count[0] == 513 && g_shown_count[1] == 512, "at most 512 packets");
+    packet_memory(0x20000u);
+    for (uint32_t i = 0; i < 33u; ++i) logic_packet(1u, 255u, i);
+    update();
+    CHECK(g_shown_count[1] == 32, "at most 8192 words");
+
+    packet_memory(0x8000u); logic_packet(1u, 9u, 100u); g_original = 1; (void)g_changed("frame_rate", "original");
+    update();
+    CHECK(g_show == 1 && rr(0x80108F10u) == PACKETS + 40u, "nothing is copied with the option off");
 }
 
 static void expect_pause(const char* name)
@@ -575,7 +672,7 @@ int main(void)
                                      0x80057898u, 0x80057ED0u, 0x80028CCCu};
     CHECK(g_hook_count == 7, "number of hooks");
     for (int i = 0; i < 7; ++i) CHECK(g_hooks[i].address == hooks[i], "hook address");
-    test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_order_and_texts();
+    test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_order_and_texts(); test_logic_packets();
     test_no_extra_picture(); test_jumps_and_lists(); test_filters(); test_original();
     test_interrupted_flips(); test_object_bounds(); test_reply_capacity();
     printf("%d checks, %d failed\n", g_checks, g_failures);
