@@ -37,6 +37,9 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 - **Right Stick Camera**: the right stick turns the view around Duke and tilts it. Let go and the view returns behind
   him. It is on by default; the Mods page has the speed, inverted axes and `Original`, which switches it off. The game's
   own analog movement on the left stick is on: walk at half tilt, run at full tilt. Real controllers are not tested yet.
+- **In-game menu, save states and launcher** in one look, drawn after the game's own green and yellow. F10 or Select + L3
+  opens the menu with the settings of this port. F7 opens 12 save state slots with pictures. They are tested in windows
+  with the OpenGL renderer; fullscreen and real controllers are not tested yet.
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.
@@ -87,6 +90,7 @@ duke-nukem-land-of-the-babes-recomp/
 ├── tools/sync_symbols.py          syncs symbols.toml into psx_symbols.h
 ├── psxrecomp/                     the framework (submodule: thypirate/psxrecomp fork)
 ├── recomp-ui/                     the launcher (submodule: thypirate/recomp-ui fork)
+├── port-common/                   shared code of these ports, with the menu (submodule: thypirate/psx-port-common)
 ├── CMakeLists.txt                 build file
 ├── VERSION                        base version, 0.1.0
 ├── LICENSE                        MIT license for this port's own code
@@ -121,6 +125,8 @@ dumps are not redistributed and no C derived from one may be committed. Future r
   fork.
 - **[recomp-ui](https://github.com/RetroPortingToolKit/recomp-ui)**: the launcher, used through the
   [thypirate/recomp-ui](https://github.com/thypirate/recomp-ui) fork.
+- **[Michroma](https://github.com/googlefonts/Michroma-font)** by the Michroma Project Authors (SIL Open Font License
+  1.1): the font of the in-game menu, the save states screen and the launcher.
 - **[OpenBIOS](https://github.com/grumpycoders/pcsx-redux)** from the PCSX-Redux project: the free PS1 BIOS
   planned for future releases.
 - **[Duke Nukem: Time to Kill - Recompiled](https://github.com/MusicMonsterMod/duke-nukem-time-to-kill-recomp)**

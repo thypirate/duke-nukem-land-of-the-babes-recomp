@@ -64,7 +64,7 @@ psxrecomp_add_game_runtime(psx-runtime
     # The code overlays (ZOVR/*.OVR), compiled ahead of time from aot/overlays.json by generate. Local only as well.
     GAME_OVERLAY_STATIC_C "${CMAKE_CURRENT_SOURCE_DIR}/generated/overlays_static.c"
     # Smooth Motion, widescreen and Steady Geometry plugins; the near clip belongs to widescreen. Hook addresses are in game.toml, options in mods/preloaded/packages.
-    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_near_clip.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c"
+    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_near_clip.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_game_menu.c"
 )
 
 # Stage runtime configs next to the exe for direct build/ launches. Only copy
@@ -79,3 +79,8 @@ foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
             VERBATIM)
     endif()
 endforeach()
+
+# The in-game menu, save states and launcher in Duke style, drawn by the shared code (port-common/menu, MIT; the font is
+# Michroma, SIL OFL). src/dnlb_game_menu.c hands it to recomp-ui.
+include("${CMAKE_CURRENT_SOURCE_DIR}/port-common/cmake/menu.cmake")
+psx_port_add_menu_look(psx-runtime duke_nukem michroma)
