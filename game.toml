@@ -58,6 +58,8 @@ mod_instruction_sites = [
   "0x80011EA8", # the same in the room renderer
   "0x80013C7C", # widescreen (src/dnlb_widescreen.c): the wait for the GPU is over
   "0x8004EA30", # right-stick camera (src/dnlb_camera.c): end of the camera routine
+  "0x80022CE0", # the same: is Duke so close to the camera that he is drawn see-through?
+  "0x80022D70", # the same: is he drawn see-through because he aims?
   "0x80041744", # Full Models (src/dnlb_full_models.c): end of the model choice
 ]
 

@@ -15,6 +15,7 @@ static const char *const k_wide_movies[] = {"Original", "Full height"};
 static const char *const k_on_off[] = {"Off", "On"};
 static const char *const k_right_stick[] = {"Original", "Camera"};
 static const char *const k_camera_speed[] = {"Slow", "Normal", "Fast"};
+static const char *const k_aim_view[] = {"Original", "Shoulder"};
 static const char *const k_steady_geometry[] = {"Original", "Steady"};
 static const char *const k_far_models[] = {"Original", "Full"};
 static const char *const k_frame_rate_values[] = {"original", "smooth"};
@@ -24,6 +25,7 @@ static const char *const k_movie_values[] = {"original", "full"};
 static const char *const k_boolean_values[] = {"false", "true"};
 static const char *const k_stick_values[] = {"original", "on"};
 static const char *const k_speed_values[] = {"slow", "normal", "fast"};
+static const char *const k_aim_view_values[] = {"original", "shoulder"};
 static const char *const k_geometry_values[] = {"original", "steady"};
 static const char *const k_far_model_values[] = {"original", "full"};
 
@@ -48,19 +50,23 @@ static const RecompUiPsxMenuRow k_game_rows[] = {
      .help = "Draws the missing walls beside the camera in wide views. Applies with a restart.",
      .choices = k_on_off, .choice_count = 2, .package = "dnlb.enhancement.widescreen",
      .feature = "widescreen", .option = "fill_gaps", .values = k_boolean_values},
-    {.page = "Game", .label = "Right stick",
+    {.page = "Controls", .label = "Right stick",
      .help = "Turn the view around Duke. Original leaves the stick unused.",
      .choices = k_right_stick, .choice_count = 2, .package = "dnlb.enhancement.right-stick-camera",
      .feature = "right_stick_camera", .option = "mode", .values = k_stick_values},
-    {.page = "Game", .label = "Camera speed", .help = "Set how fast the view turns and tilts.",
+    {.page = "Controls", .label = "Camera speed", .help = "Set how fast the view turns and tilts.",
      .choices = k_camera_speed, .choice_count = 3, .package = "dnlb.enhancement.right-stick-camera",
      .feature = "right_stick_camera", .option = "speed", .values = k_speed_values},
-    {.page = "Game", .label = "Invert left and right", .help = "Push right to look left.",
+    {.page = "Controls", .label = "Invert left and right", .help = "Push right to look left.",
      .choices = k_on_off, .choice_count = 2, .package = "dnlb.enhancement.right-stick-camera",
      .feature = "right_stick_camera", .option = "invert_x", .values = k_boolean_values},
-    {.page = "Game", .label = "Invert up and down", .help = "Push up to look down.",
+    {.page = "Controls", .label = "Invert up and down", .help = "Push up to look down.",
      .choices = k_on_off, .choice_count = 2, .package = "dnlb.enhancement.right-stick-camera",
      .feature = "right_stick_camera", .option = "invert_y", .values = k_boolean_values},
+    {.page = "Controls", .label = "Aim view",
+     .help = "Shoulder keeps Duke in sight, and the right stick aims. Original hides him.",
+     .choices = k_aim_view, .choice_count = 2, .package = "dnlb.enhancement.right-stick-camera",
+     .feature = "right_stick_camera", .option = "aim_view", .values = k_aim_view_values},
     /* Takes the place of the common PGXP row, whose key it names: here the Steady Geometry plugin does that work. */
     {.page = "Graphics", .label = "Steady Geometry", .key = "graphics.pgxp",
      .help = "Walls and characters look steadier. Textures bend less. Applies with a restart.",
