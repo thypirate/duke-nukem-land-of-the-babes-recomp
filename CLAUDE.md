@@ -115,6 +115,19 @@ build-win/dnlb_smooth_test.exe
   for test runs.
 - Test without the disc: the two commands above with `dnlb_camera_test`.
 
+## Game menu, save states and launcher
+
+`src/dnlb_game_menu.c` registers the look `duke_nukem` from `port-common/menu/` (`look_duke_nukem*.cpp`, font Michroma).
+
+- The rows of the page Game and "Steady Geometry" on the page Graphics are in `dnlb_game_menu.c`. Their package, feature,
+  option and value ids must match `mods/preloaded/packages/`. All other rows come from `port-common/menu/menu_look.cpp`.
+- "Steady Geometry" names the key `graphics.pgxp`. So it takes the place of the common row "PGXP precision".
+- The owner approved the design on 30 December 2026. Everything is drawn from plain shapes, with no game art.
+- A change of the look goes into `thypirate/psx-port-common`, on its own branch. Push that repo before this one.
+- `port-common/tests/menu_preview.sh` draws every screen as a picture, without the game.
+- The launcher keeps recomp-ui's own boxes and texts. With the pin 6e8a77f its controller and memory card pictures show
+  Sony marks. The other ports pin 65d1b18, which has its own art. Move the pin before a release.
+
 ## Disc facts
 
 - One data track (MODE2/2352), 300,941 sectors, 707,813,232 bytes. No CD audio. 445 files. The checksums are in
@@ -216,6 +229,8 @@ The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
 - `assets/`: the app icon. `packaging/`, `scripts/`: packaging and project scripts.
 - `psxrecomp/`: the framework (submodule: `thypirate/psxrecomp`, branch `main`).
 - `recomp-ui/`: the launcher (submodule: `thypirate/recomp-ui`, branch `master`).
+- `port-common/`: shared code of these ports (submodule: `thypirate/psx-port-common`, MIT, branch `main`). This port uses
+  only the menu from it.
 - `VERSION`: base version 0.1.0; nothing is released.
 - `LICENSE`: MIT for this port's own code. `LICENSE-PolyForm.md`: the files from the PSXRecomp project template,
   under the PolyForm Noncommercial License 1.0.0.
