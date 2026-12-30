@@ -68,6 +68,9 @@ build-win/dnlb_smooth_test.exe
   switches it off for test runs. The `CINEPAKx.BIN` files are not movies: the 3D engine draws those scenes.
 - The wide view costs the game more CPU time, so the plugin opens the `guest_cycle_scale` gate for the world draw. When
   Smooth Motion already holds the gate open, it stays open.
+- Inside the world draw the game can wait for the GPU: routine 0x80013C08, called by both renderers when the packet memory
+  is full. The plugin closes the gate for that wait and opens it again behind it (0x80013C7C). With an open gate the wait
+  costs the PC eight times the work: level 11 ran at 26 fps without Smooth Motion.
 - An option change needs a restart of the game.
 - Near clip, `src/dnlb_near_clip.c`, option `fill_gaps`: the game leaves out a room wall when one corner is behind the
   camera, which shows as a black area at the side of a wide view. The hooks at the room renderer's tests (0x80011FE0

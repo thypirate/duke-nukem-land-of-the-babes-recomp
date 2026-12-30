@@ -111,6 +111,13 @@ int psx_mod_register_function_entry_plugin(const char* id, uint32_t address,
     return 1;
 }
 
+int psx_mod_register_instruction_plugin(const char* id, uint32_t address, uint32_t word,
+                                        PSXModFunctionEntryCallback callback)
+{
+    CHECK(address == 0x80013C7Cu && word == 0x8FBF0044u, "instruction hook and its word");
+    return psx_mod_register_function_entry_plugin(id, address, callback);
+}
+
 uint16_t psx_mod_read_half(uint32_t address)
 {
     ++g_reads;
@@ -390,6 +397,79 @@ static void test_gate(void)
     CHECK(g_gate == 1, "after-world does not close Smooth gate");
 }
 
+/* 0x80013C08 waits for the GPU in the middle of the world draw, 0x80013C7C is behind the wait. */
+static void test_gpu_wait(void)
+{
+    char reply[512];
+    reset_game();
+    g_command("clear", reply, (int)sizeof reply);
+    call_hook(0x8004BB28u);
+    for (int i = 0; i < 3; ++i) {
+        call_hook(0x80013C08u);
+        CHECK(g_gate == 0, "gate closed during the wait");
+        call_hook(0x80013C7Cu);
+        CHECK(g_gate == 1, "gate open after the wait");
+    }
+    call_hook(0x800549E0u);
+    CHECK(g_gate == 0, "after-world closes the gate after a wait");
+    g_command("", reply, (int)sizeof reply);
+    CHECK(strstr(reply, "\"gate_pauses\":3") != NULL, "pauses counted");
+    CHECK(strstr(reply, "\"gate_opened\":1,") != NULL, "opened once per picture");
+    g_command("clear", reply, (int)sizeof reply);
+    CHECK(strstr(reply, "\"gate_pauses\":0") != NULL, "pauses cleared");
+
+    /* The game also waits outside the world draw. */
+    const int calls = g_gate_calls;
+    call_hook(0x80013C08u);
+    call_hook(0x80013C7Cu);
+    CHECK(g_gate == 0 && g_gate_calls == calls, "wait outside the world: gate untouched");
+
+    /* Smooth Motion holds the gate. */
+    reset_game();
+    g_scale = 8;
+    g_gate = 1;
+    call_hook(0x8004BB28u);
+    call_hook(0x80013C08u);
+    CHECK(g_gate == 1 && g_gate_calls == 0, "wait leaves the Smooth gate open");
+    call_hook(0x80013C7Cu);
+    CHECK(g_gate == 1 && g_gate_calls == 0, "end of the wait leaves the Smooth gate alone");
+
+    /* Somebody else opened it during our wait: it is not ours any more. */
+    reset_game();
+    call_hook(0x8004BB28u);
+    call_hook(0x80013C08u);
+    psx_mod_set_guest_cycle_scale_gate(1);
+    call_hook(0x80013C7Cu);
+    call_hook(0x800549E0u);
+    CHECK(g_gate == 1, "gate opened by another plugin during the wait stays open");
+
+    /* A clean-up, a load, a reset or a split view in the middle of the wait: the end must not open the gate. */
+    for (int i = 0; i < 4; ++i) {
+        reset_game();
+        call_hook(0x8004BB28u);
+        call_hook(0x80013C08u);
+        if (i == 0) call_hook(0x80053BC4u);
+        if (i == 1) g_restore();
+        if (i == 2) g_reset();
+        if (i == 3) {
+            wr(0x8010ADA8u, 1u);
+            call_hook(0x8004BB28u);
+        }
+        call_hook(0x80013C7Cu);
+        CHECK(g_gate == 0, "wait cut off: the gate stays closed");
+    }
+
+    /* 4:3 */
+    reset_game();
+    g_apply_result = 0;
+    g_activate();
+    g_gate_calls = 0;
+    call_hook(0x8004BB28u);
+    call_hook(0x80013C08u);
+    call_hook(0x80013C7Cu);
+    CHECK(g_gate_calls == 0, "4:3: the wait never touches the gate");
+}
+
 static void test_cleanup(void)
 {
     reset_game();
@@ -646,7 +726,7 @@ static void test_debug(void)
 
 int main(void)
 {
-    CHECK(g_hook_count == 3, "expected three entry hooks");
+    CHECK(g_hook_count == 5, "expected five hooks");
     if (!g_activate || !g_restore || !g_command) return 1;
 
     /* The constructor in the included plugin registers the runtime callbacks. */
@@ -654,6 +734,7 @@ int main(void)
     test_margin_zero_and_splits();
     test_scene_age();
     test_gate();
+    test_gpu_wait();
     test_cleanup();
     test_savestate();
     test_menu_and_activation();

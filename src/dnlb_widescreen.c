@@ -27,6 +27,12 @@ static const uint32_t DNLB_FLIP = 0x80053BC4u;
 /* Draw is part of the game code. The menu code uses the same memory. */
 static const uint32_t DNLB_DRAW = 0x800CAC94u;
 static const uint32_t DNLB_DRAW_FIRST_WORD = 0x27BDFFB8u;
+/* The packet memory has two halves. When the game enters the half that the GPU still draws, it calls this routine,
+ * which waits for the GPU. The renderers do that in the middle of the world. */
+static const uint32_t DNLB_GPU_WAIT = 0x80013C08u;
+/* the first instruction after the wait: lw ra,68(sp). */
+static const uint32_t DNLB_GPU_WAIT_END = 0x80013C7Cu;
+static const uint32_t DNLB_GPU_WAIT_END_WORD = 0x8FBF0044u;
 
 enum { FULL_X = -256, FULL_Y = -120, FULL_WIDTH = 512, FULL_HEIGHT = 240 };
 
@@ -36,6 +42,7 @@ static const uint32_t DNLB_SCENE_FIELDS = 12u;
 static int s_active;    /* an aspect wider than 4:3 is chosen */
 static int s_widened;   /* the rectangle is ours until it is put back */
 static int s_gate_ours; /* the CPU gate was shut and we opened it */
+static int s_gate_paused; /* we shut it again while the game waits for the GPU */
 static uint32_t s_scene_field; /* the field of the last wide world draw */
 
 /* The debug server runs on its own thread and may not read guest RAM or the renderer: it reads only these. */
@@ -46,6 +53,7 @@ static _Atomic uint64_t s_pictures_widened;
 static _Atomic uint64_t s_put_back_after_world;
 static _Atomic uint64_t s_put_back_at_flip;
 static _Atomic uint64_t s_gate_opened;
+static _Atomic uint64_t s_gate_pauses;
 
 static int game_loaded(void)
 {
@@ -60,6 +68,7 @@ static int in_wide_scene(void)
 
 static void close_our_gate(void)
 {
+    s_gate_paused = 0;
     if (!s_gate_ours) return;
     psx_mod_set_guest_cycle_scale_gate(0);
     s_gate_ours = 0;
@@ -102,6 +111,28 @@ static void world_entry(struct CPUState* cpu, uint32_t address)
     }
 }
 
+/* The wait has a fixed length in console time. With the gate open it would cost the PC eight times the work. */
+static void gpu_wait_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    (void)address;
+    if (!s_gate_ours) return;
+    close_our_gate();
+    s_gate_paused = 1;
+    ++s_gate_pauses;
+}
+
+static void gpu_wait_end(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    (void)address;
+    if (!s_gate_paused) return;
+    s_gate_paused = 0;
+    if (psx_mod_guest_cycle_scale() > 1u) return;
+    psx_mod_set_guest_cycle_scale_gate(1);
+    s_gate_ours = 1;
+}
+
 /* The level 1 opening skips Draw and the routine after the world, but still calls Flip. */
 static void cleanup_entry(struct CPUState* cpu, uint32_t address)
 {
@@ -125,6 +156,7 @@ static void forget_picture(void)
     s_wide_scene = 0;
     s_widened = 0;
     s_gate_ours = 0;
+    s_gate_paused = 0;
 }
 
 /* The saved gate can be open even when the new session uses 4:3. */
@@ -161,15 +193,16 @@ static int debug_command(const char* args, char* reply, int capacity)
         s_put_back_after_world = 0;
         s_put_back_at_flip = 0;
         s_gate_opened = 0;
+        s_gate_pauses = 0;
     }
     if (!reply || capacity <= 0) return 0;
     const int used = snprintf(reply, (size_t)capacity,
         "{\"margin\":%d,\"scene\":%d,\"widened\":%llu,\"put_back_after_world\":%llu,\"put_back_at_flip\":%llu,"
-        "\"gate_opened\":%llu,\"last_rectangle\":[%d,%d,%d,%d]}",
+        "\"gate_opened\":%llu,\"gate_pauses\":%llu,\"last_rectangle\":[%d,%d,%d,%d]}",
         (int)s_debug_margin, (int)s_wide_scene, (unsigned long long)s_pictures_widened,
         (unsigned long long)s_put_back_after_world, (unsigned long long)s_put_back_at_flip,
-        (unsigned long long)s_gate_opened, (int)s_last_rectangle[0], (int)s_last_rectangle[1],
-        (int)s_last_rectangle[2], (int)s_last_rectangle[3]);
+        (unsigned long long)s_gate_opened, (unsigned long long)s_gate_pauses, (int)s_last_rectangle[0],
+        (int)s_last_rectangle[1], (int)s_last_rectangle[2], (int)s_last_rectangle[3]);
     if (used >= 0 && used < capacity) return used;
     /* Half a JSON object is of no use: reply with an empty one, or with nothing. */
     return snprintf(reply, (size_t)capacity, "%s", capacity > 2 ? "{}" : "");
@@ -184,4 +217,7 @@ PSX_MOD_CONSTRUCTOR(dnlb_register_widescreen) {
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_WORLD_RENDERER, world_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_AFTER_WORLD, cleanup_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, cleanup_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_GPU_WAIT, gpu_wait_entry);
+    (void)psx_mod_register_instruction_plugin(DNLB_PLUGIN_ID, DNLB_GPU_WAIT_END, DNLB_GPU_WAIT_END_WORD,
+                                              gpu_wait_end);
 }
