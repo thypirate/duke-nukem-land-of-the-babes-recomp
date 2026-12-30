@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
 Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion,
-widescreen, Steady Geometry and the right-stick camera. Its goals, in order:
+widescreen, Steady Geometry, the right-stick camera and full models. Its goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -115,12 +115,27 @@ build-win/dnlb_smooth_test.exe
   for test runs.
 - Test without the disc: the two commands above with `dnlb_camera_test`.
 
+## Full Models
+
+`src/dnlb_full_models.c` (plugin), option package `dnlb.enhancement.full-models`: `full` (default) or `original`.
+
+- The routine 0x80041600 (a0 character) runs once per character and update. It reads the type record (0x8004F9CC): model
+  ids at +16, +18 and +20, limits at +22 and +23, in units of 1024. Beyond a limit plus 256 it takes the next model.
+- The distance is the halfword at character +0x25C. The hook at the start sets it to 0, so the game itself goes back to the
+  full model. The hook at the end, 0x80041744, puts the distance back. The current model is in bits 27-28 of character +20.
+- Five characters have simpler models, in the training level, levels 1, 2, 3, 5, 10 and 14 and arena 30. Objects and rooms
+  have none.
+- A change of the two hook lines in `game.toml` needs `generate` and a rebuild. `DNLB_FULL_MODELS=0` switches the plugin
+  off for test runs.
+- Test without the disc: the two commands above with `dnlb_full_models_test`.
+
 ## Game menu, save states and launcher
 
 `src/dnlb_game_menu.c` registers the look `duke_nukem` from `port-common/menu/` (`look_duke_nukem*.cpp`, font Michroma).
 
-- The rows of the page Game and "Steady Geometry" on the page Graphics are in `dnlb_game_menu.c`. Their package, feature,
-  option and value ids must match `mods/preloaded/packages/`. All other rows come from `port-common/menu/menu_look.cpp`.
+- The rows of the page Game, and "Steady Geometry" and "Far characters" on the page Graphics, are in `dnlb_game_menu.c`.
+  Their package, feature, option and value ids must match `mods/preloaded/packages/`. All other rows come from
+  `port-common/menu/menu_look.cpp`.
 - "Steady Geometry" names the key `graphics.pgxp`. So it takes the place of the common row "PGXP precision".
 - The owner approved the design on 30 December 2026. Everything is drawn from plain shapes, with no game art.
 - A change of the look goes into `thypirate/psx-port-common`, on its own branch. Push that repo before this one.

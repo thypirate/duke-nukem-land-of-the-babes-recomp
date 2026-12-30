@@ -37,6 +37,8 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 - **Right Stick Camera**: the right stick turns the view around Duke and tilts it. Let go and the view returns behind
   him. It is on by default; the Mods page has the speed, inverted axes and `Original`, which switches it off. The game's
   own analog movement on the left stick is on: walk at half tilt, run at full tilt. Real controllers are not tested yet.
+- **Full Models**: a few characters lose detail when they are far away in the original game. This keeps their full model.
+  It is on by default; `Original` on the Mods page switches it off.
 - **In-game menu, save states and launcher** in one look, drawn after the game's own green and yellow. F10 or Select + L3
   opens the menu with the settings of this port. F7 opens 12 save state slots with pictures. They are tested in windows
   with the OpenGL renderer; fullscreen and real controllers are not tested yet.

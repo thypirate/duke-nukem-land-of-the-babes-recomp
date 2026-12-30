@@ -1,0 +1,39 @@
+format_version = 5
+id = "dnlb.enhancement.full-models"
+version = "1.0.0"
+name = "Full Models"
+author = "duke-nukem-land-of-the-babes-recomp"
+description = "Keeps the full model on characters that are far away."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01002"
+
+[[feature]]
+id = "full-models"
+name = "Full Models"
+description = "Some characters lose detail far away in the original game. This keeps their full model."
+group = "Video"
+default_enabled = true
+
+[[option]]
+feature = "full-models"
+id = "mode"
+label = "Far characters"
+description = "Choose Original for the simpler PlayStation models."
+group = "Video"
+type = "choice"
+default = "full"
+
+[[option.choice]]
+value = "full"
+label = "Full models (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
+
+[[plugin]]
+feature = "full-models"
+id = "dnlb.full-models"

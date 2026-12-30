@@ -16,6 +16,7 @@ static const char *const k_on_off[] = {"Off", "On"};
 static const char *const k_right_stick[] = {"Original", "Camera"};
 static const char *const k_camera_speed[] = {"Slow", "Normal", "Fast"};
 static const char *const k_steady_geometry[] = {"Original", "Steady"};
+static const char *const k_far_models[] = {"Original", "Full"};
 static const char *const k_frame_rate_values[] = {"original", "smooth"};
 static const char *const k_aspect_values[] = {"4_3", "16_9", "21_9", "fit"};
 static const char *const k_side_bar_values[] = {"black", "mirror", "stretch", "repeat"};
@@ -24,6 +25,7 @@ static const char *const k_boolean_values[] = {"false", "true"};
 static const char *const k_stick_values[] = {"original", "on"};
 static const char *const k_speed_values[] = {"slow", "normal", "fast"};
 static const char *const k_geometry_values[] = {"original", "steady"};
+static const char *const k_far_model_values[] = {"original", "full"};
 
 static const RecompUiPsxMenuRow k_game_rows[] = {
     {.page = "Game", .label = "Smooth Motion",
@@ -64,6 +66,10 @@ static const RecompUiPsxMenuRow k_game_rows[] = {
      .help = "Walls and characters look steadier. Textures bend less. Applies with a restart.",
      .choices = k_steady_geometry, .choice_count = 2, .package = "dnlb.enhancement.geometry",
      .feature = "geometry", .option = "mode", .values = k_geometry_values},
+    {.page = "Graphics", .label = "Far characters",
+     .help = "Full keeps every detail on distant characters. Original uses the simpler models.",
+     .choices = k_far_models, .choice_count = 2, .package = "dnlb.enhancement.full-models",
+     .feature = "full-models", .option = "mode", .values = k_far_model_values},
 };
 
 PSX_MOD_CONSTRUCTOR(dnlb_register_game_menu) {
