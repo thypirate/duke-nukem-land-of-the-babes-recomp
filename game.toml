@@ -42,6 +42,7 @@ mod_function_entry_funcs = [
   "0x80057898", # sound start
   "0x80057ED0", # sound setup
   "0x80028CCC", # match clock and score texts
+  "0x800AFFFC", # scenes: a new frame from the disc is read
   "0x8004BB28", # world renderer: draws the level of one view
   "0x800549E0", # first routine after the world: HUD and texts follow
   "0x80011FE0", # room renderer: is this triangle drawn?

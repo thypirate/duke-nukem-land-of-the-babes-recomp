@@ -3,7 +3,7 @@ id = "dnlb.enhancement.smooth-motion"
 version = "1.0.0"
 name = "Smooth Motion"
 author = "duke-nukem-land-of-the-babes-recomp"
-description = "Adds an in-between picture during play. Some scenes keep their own rhythm."
+description = "Adds in-between pictures during play and in scenes made with the 3D engine."
 resolver = "declarative"
 save_compatibility = "shared"
 

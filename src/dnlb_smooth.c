@@ -32,6 +32,8 @@ static const uint32_t DNLB_SOUND_SETUP = 0x80057ED0u;
 static const uint32_t DNLB_TEXT = 0x80028CCCu;
 /* selects the text layer. It is called with argument 5. */
 static const uint32_t DNLB_TEXT_LAYER = 0x80053B38u;
+/* a word that makes a late Flip wait for the next field. */
+static const uint32_t DNLB_FLIP_WAITS_LONGER = 0x800729B8u;
 /* selects the normal drawing layer at the main-loop top. */
 static const uint32_t DNLB_DRAW_LAYER = 0x80053D84u;
 
@@ -82,6 +84,39 @@ static const uint32_t DNLB_PAGE_2 = 0x800EEA4Eu;
 /* A level change invalidates the previous picture. */
 static const uint32_t DNLB_LEVEL_NUMBER = 0x8006E1A4u;
 
+/* Scenes made with the 3D engine (the opening of level 1) have their own loop at 0x800B0900. The disc delivers their
+ * frames: camera, positions and the rotation of every limb, 150 / 8 = 18.75 times a second. */
+static const uint32_t DNLB_WORLD = 0x8004BB28u;
+static const uint32_t DNLB_SCENE_WORLD_RETURN = 0x800B0A3Cu;
+static const uint32_t DNLB_SCENE_FLIP_RETURN = 0x800B0A84u;
+static const uint32_t DNLB_SCENE_CAMERA = 0x800EB190u;
+/* reads the camera of a scene frame. The wait for the disc is just over. */
+static const uint32_t DNLB_SCENE_READ = 0x800AFFFCu;
+/* number of the frame on screen, and the byte that tells that the next one is in memory. */
+static const uint32_t DNLB_SCENE_FRAME = 0x800EB186u;
+static const uint32_t DNLB_SCENE_NEXT_READY = 0x800702B0u;
+/* The disc interrupt writes the next scene frames here, eight buffers of 0x80C bytes with their state in front. */
+static const uint32_t DNLB_SCENE_BUFFERS = 0x801000E0u;
+static const uint32_t DNLB_SCENE_BUFFERS_END = 0x80104150u;
+/* pointers to the characters and objects of the scene, by number, 128 to 255. */
+static const uint32_t DNLB_SCENE_CAST = 0x800EEA58u;
+/* finds the room of a position: a0 position, a1 room before. */
+static const uint32_t DNLB_FIND_ROOM = 0x800D8A0Cu;
+/* makes the screen matrix at camera + 0x20. */
+static const uint32_t DNLB_CAMERA_MATRIX = 0x80019DA0u;
+/* a0 character, a1 matrices: works out Duke's limbs. The others get theirs while they are drawn. */
+static const uint32_t DNLB_LIMBS = 0x800403CCu;
+/* two routines that the scene loop calls after the world. */
+static const uint32_t DNLB_SCENE_AFTER_WORLD = 0x80026884u;
+static const uint32_t DNLB_SCENE_LAST_DRAW = 0x8004BF68u;
+/* type records: offsets by type number, and the records. Bit 0 of the first word marks a character. */
+static const uint32_t DNLB_TYPE_OFFSETS = 0x8010A978u;
+static const uint32_t DNLB_TYPE_RECORDS = 0x8010A97Cu;
+/* one scene frame in 1024ths, per field of 1/60 second: 1024 / 3.2. */
+static const int32_t DNLB_SCENE_STEP = 320;
+/* a turn of more than about 20 degrees between two frames is a camera cut. */
+static const int32_t DNLB_SCENE_TURN_LIMIT = 1400;
+
 /* Named jump limits: 1500 units for every camera, player and object axis. */
 static const uint32_t DNLB_CAMERA_JUMP_LIMIT = 1500u;
 static const uint32_t DNLB_OBJECT_JUMP_LIMIT = 1500u;
@@ -101,6 +136,7 @@ static int s_two_flips; /* this update has an extra picture, so each of its flip
 static uint32_t s_previous_level;
 static uint32_t s_previous_player_count;
 static uint32_t s_last_real_field;
+static uint32_t s_last_flip;
 static _Atomic uint64_t s_updates;
 static _Atomic uint64_t s_extra_pictures;
 static _Atomic uint64_t s_jumps;
@@ -124,6 +160,21 @@ struct DNLBPacket {
 static struct DNLBPacket s_packets[512];
 static uint32_t s_packet_count;
 static uint32_t s_packet_words[8192];
+
+static int s_scene;         /* s_prev holds the scene frame before this one */
+static int s_scene_pending; /* the game's own picture of the scene is being drawn */
+static int32_t s_scene_part; /* where the last picture was between two scene frames, in 1024ths */
+static uint32_t s_scene_extras;
+struct DNLBRange {
+    uint32_t begin;
+    uint32_t end;
+};
+static struct DNLBRange s_blended[4096];
+static uint32_t s_blended_count;
+static _Atomic uint64_t s_scene_updates;
+static _Atomic uint64_t s_scene_pictures;
+static _Atomic uint64_t s_scene_cuts;
+static _Atomic uint64_t s_scene_fields[10];
 
 static uint32_t ram_read_word(const uint8_t* memory, uint32_t address)
 {
@@ -313,7 +364,9 @@ static void put_back_draw_changes(void)
 {
     put_back(0x8006F7A4u, 0x8006F7A8u);
     put_back(0x80070564u, 0x80070568u);
-    put_back(DNLB_PLAYER_COUNT, 0x80104E08u);  /* game variables, players, HUD, level code data */
+    /* game variables, players, HUD, level code data */
+    put_back(DNLB_PLAYER_COUNT, DNLB_SCENE_BUFFERS);
+    put_back(DNLB_SCENE_BUFFERS_END, DNLB_LIST_USED);
     put_back(DNLB_FOLLOW_CAMERA, 0x8010AE18u); /* cameras */
     put_back(DNLB_RANDOM_STATE, DNLB_RANDOM_STATE + 4u);
     put_back(ram_read_word(s_cur, DNLB_LEVEL_DATA_START_WORD), DNLB_LEVEL_DATA_END);
@@ -413,6 +466,9 @@ static void stop(void)
     s_have_prev = 0;
     s_two_flips = 0;
     s_text_count = 0;
+    s_scene = 0;
+    s_scene_pending = 0;
+    s_scene_part = 0;
 }
 
 static void switch_on(int on)
@@ -467,7 +523,9 @@ static int debug_command(const char* args, char* reply, int capacity)
         s_request = 0;
     } else if (args && strcmp(args, "clear") == 0) {
         s_updates = s_extra_pictures = s_jumps = s_blended_objects = 0u;
+        s_scene_updates = s_scene_pictures = s_scene_cuts = 0u;
         for (int i = 0; i < 10; ++i) {
+            s_scene_fields[i] = 0;
             s_real_fields[i] = 0;
             s_extra_fields[i] = 0;
         }
@@ -478,19 +536,24 @@ static int debug_command(const char* args, char* reply, int capacity)
     int used = snprintf(reply, (size_t)capacity,
         "{\"on\":%d,\"updates\":%llu,\"extra_pictures\":%llu,"
         "\"jumps\":%llu,\"blended_objects\":%llu,"
+        "\"scene_updates\":%llu,\"scene_pictures\":%llu,\"scene_cuts\":%llu,"
         "\"real_fields\":[",
         request < 0 ? s_on : request, (unsigned long long)s_updates, (unsigned long long)s_extra_pictures,
-        (unsigned long long)s_jumps, (unsigned long long)s_blended_objects);
-    for (int group = 0; group < 2; ++group) {
+        (unsigned long long)s_jumps, (unsigned long long)s_blended_objects,
+        (unsigned long long)s_scene_updates, (unsigned long long)s_scene_pictures,
+        (unsigned long long)s_scene_cuts);
+    for (int group = 0; group < 3; ++group) {
         for (int i = 0; i <= 10; ++i) {
             if (used < 0) return 0;
             if (used >= capacity) return capacity - 1;
             const size_t left = (size_t)(capacity - used);
             int n;
             if (i == 10) {
-                n = snprintf(reply + used, left, "%s", group ? "]}" : "],\"extra_fields\":[");
+                n = snprintf(reply + used, left, "%s",
+                             group == 0 ? "],\"extra_fields\":[" : group == 1 ? "],\"scene_fields\":[" : "]}");
             } else {
-                const uint64_t value = group ? s_extra_fields[i] : s_real_fields[i];
+                const uint64_t value = group == 0 ? s_real_fields[i]
+                                     : group == 1 ? s_extra_fields[i] : s_scene_fields[i];
                 n = snprintf(reply + used, left, "%s%llu", i ? "," : "", (unsigned long long)value);
             }
             if (n < 0) return used;
@@ -534,6 +597,235 @@ static void make_extra_picture(struct CPUState* cpu, uint32_t player_count)
     repeat_logic_packets(cpu);
 }
 
+/* ---- Scenes ---- */
+
+static void remember_blend(uint32_t begin, uint32_t end)
+{
+    if (s_blended_count < sizeof s_blended / sizeof s_blended[0]) {
+        s_blended[s_blended_count++] = (struct DNLBRange){begin, end};
+    }
+}
+
+/* Only the blended values go back. What the game's own drawing changes has to stay. */
+static void undo_blend(void)
+{
+    for (uint32_t i = 0; i < s_blended_count; ++i) put_back(s_blended[i].begin, s_blended[i].end);
+    s_blended_count = 0;
+}
+
+static int room_to_remember(uint32_t ranges)
+{
+    return s_blended_count + ranges <= sizeof s_blended / sizeof s_blended[0];
+}
+
+static int valid_record(uint32_t pointer, uint32_t size)
+{
+    return pointer >= 0x80010000u && !(pointer & 3u) && pointer <= 0x80200000u - size;
+}
+
+static int scene_camera_cut(void)
+{
+    if (far_position(s_prev, s_cur, DNLB_SCENE_CAMERA + 0x64u, DNLB_CAMERA_JUMP_LIMIT)) return 1;
+    for (uint32_t i = 0; i < 9u; ++i) {
+        const int32_t d = (int16_t)ram_read_half(s_cur, DNLB_SCENE_CAMERA + i * 2u) -
+                          (int16_t)ram_read_half(s_prev, DNLB_SCENE_CAMERA + i * 2u);
+        if (d > DNLB_SCENE_TURN_LIMIT || d < -DNLB_SCENE_TURN_LIMIT) return 1;
+    }
+    return 0;
+}
+
+static void part_position(uint32_t address, int32_t part)
+{
+    for (uint32_t at = address; at < address + 12u; at += 4u) {
+        write_word(at, dnlb_partword(ram_read_word(s_prev, at), ram_read_word(s_cur, at), part));
+    }
+}
+
+static void blend_scene_camera(struct CPUState* cpu, int32_t part)
+{
+    remember_blend(DNLB_SCENE_CAMERA, DNLB_SCENE_CAMERA + 0x94u);
+    for (uint32_t i = 0; i < 9u; ++i) {
+        const uint32_t at = DNLB_SCENE_CAMERA + i * 2u;
+        write_half(at, dnlb_partmatrix(ram_read_half(s_prev, at), ram_read_half(s_cur, at), part));
+    }
+    part_position(DNLB_SCENE_CAMERA + 0x64u, part);
+    const uint32_t room = psx_mod_call_guest(cpu, DNLB_FIND_ROOM, 0x800B0100u, DNLB_SCENE_CAMERA + 0x64u,
+                                             ram_read_word(s_prev, DNLB_SCENE_CAMERA + 0x90u), 0u, 0u);
+    write_word(DNLB_SCENE_CAMERA + 0x90u, room);
+    psx_mod_call_guest(cpu, DNLB_CAMERA_MATRIX, 0x800B0110u, DNLB_SCENE_CAMERA, DNLB_SCENE_CAMERA + 0x20u, 0u, 0u);
+}
+
+static int is_character(uint32_t type)
+{
+    const uint32_t offsets = ram_read_word(s_cur, DNLB_TYPE_OFFSETS);
+    const uint32_t records = ram_read_word(s_cur, DNLB_TYPE_RECORDS);
+    if (!valid_record(offsets, 0x10000u) || !valid_record(records, 0x10000u)) return 0;
+    const uint32_t offset = ram_read_half(s_cur, offsets + type * 2u);
+    return ram_read_word(s_cur, records + (offset == 0xFFFFu ? 0u : offset)) & 1u;
+}
+
+static void blend_limbs(struct CPUState* cpu, uint32_t character, uint32_t type, int32_t part)
+{
+    const uint32_t skeleton = ram_read_word(s_cur, character + 60u);
+    if (!valid_record(skeleton, 0x1000u) || skeleton != ram_read_word(s_prev, character + 60u)) return;
+    const uint32_t limbs = ram_read_word(s_cur, skeleton) & 0xFFu;
+    if (limbs > 64u || !room_to_remember(limbs + 2u)) return;
+    for (uint32_t limb = 0; limb < limbs; ++limb) {
+        const uint32_t at = skeleton + 72u + limb * 40u;
+        int32_t before[4], now[4], mixed[4];
+        for (uint32_t i = 0; i < 4u; ++i) {
+            before[i] = (int32_t)ram_read_word(s_prev, at + i * 4u);
+            now[i] = (int32_t)ram_read_word(s_cur, at + i * 4u);
+        }
+        if (memcmp(before, now, sizeof now) == 0) continue;
+        dnlb_partrotation(before, now, part, mixed);
+        remember_blend(at, at + 16u);
+        for (uint32_t i = 0; i < 4u; ++i) write_word(at + i * 4u, (uint32_t)mixed[i]);
+    }
+    const uint32_t matrices = ram_read_word(s_cur, character + 56u);
+    if (type != 1u || !valid_record(matrices, limbs * 32u)) return;
+    remember_blend(matrices, matrices + limbs * 32u);
+    remember_blend(character + 16u, character + 20u);
+    psx_mod_call_guest(cpu, DNLB_LIMBS, 0x800B06F0u, character, matrices, 0u, 0u);
+}
+
+static void blend_scene(struct CPUState* cpu, int32_t part)
+{
+    s_blended_count = 0;
+    blend_scene_camera(cpu, part);
+    for (uint32_t number = 128u; number < 256u; ++number) {
+        const uint32_t entry = DNLB_SCENE_CAST + number * 4u;
+        const uint32_t actor = ram_read_word(s_cur, entry);
+        if (!valid_record(actor, 0x40u) || actor != ram_read_word(s_prev, entry)) continue;
+        const uint32_t type = ram_read_half(s_cur, actor + 0x2Cu);
+        if (type != ram_read_half(s_prev, actor + 0x2Cu) || !room_to_remember(2u) ||
+            far_position(s_prev, s_cur, actor + 4u, DNLB_OBJECT_JUMP_LIMIT)) {
+            continue;
+        }
+        remember_blend(actor + 4u, actor + 16u);
+        part_position(actor + 4u, part);
+        remember_blend(actor + 0x1Cu, actor + 0x24u);
+        for (uint32_t i = 0; i < 3u; ++i) {
+            const uint32_t at = actor + 0x1Cu + i * 2u;
+            write_half(at, dnlb_partangle(ram_read_half(s_prev, at), ram_read_half(s_cur, at), part));
+        }
+        if (is_character(type)) blend_limbs(cpu, actor, type, part);
+    }
+}
+
+/* Returns 0 after a restore replaced RAM while Flip waited. */
+static int make_scene_picture(struct CPUState* cpu, int32_t part, int cut)
+{
+    s_nested = 1;
+    s_two_flips = 1;
+    if (!cut) blend_scene(cpu, part);
+    write_word(DNLB_TIME_STEP, 0u);
+    write_word(DNLB_SECONDS_X4096, 0u);
+    write_word(DNLB_MILLISECONDS, 0u);
+    if (psx_mod_call_guest(cpu, DNLB_WORLD, DNLB_SCENE_WORLD_RETURN, DNLB_SCENE_CAMERA, 0u, 0u, 0u)) {
+        psx_mod_call_guest(cpu, DNLB_TEXT_LAYER, 0x800B0A4Cu, 0u, 0u, 0u, 0u);
+        psx_mod_call_guest(cpu, DNLB_SCENE_AFTER_WORLD, 0x800B0A54u, DNLB_SCENE_CAMERA, 0u, 0u, 0u);
+    }
+    psx_mod_call_guest(cpu, DNLB_SCENE_LAST_DRAW, 0x800B0A5Cu, 0u, 0u, 0u, 0u);
+    undo_blend();
+    put_back_draw_changes();
+    psx_mod_call_guest(cpu, DNLB_FLIP, DNLB_SCENE_FLIP_RETURN, 1u, 0u, 0u, 0u);
+    if (!s_nested) return 0;
+    put_back_time();
+    if (s_scene) run_fast();
+    s_nested = 0;
+    s_two_flips = 0;
+    ++s_scene_pictures;
+    ++s_scene_extras;
+    psx_mod_call_guest(cpu, DNLB_DRAW_LAYER, 0x800B0950u, 2u, 0u, 0u, 0u);
+    repeat_logic_packets(cpu);
+    return s_scene;
+}
+
+/* The scene loop is about to draw a new scene frame. The pictures move from the frame before to this one at an even
+ * speed, and the last of them is the game's own. */
+static void world_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)address;
+    if (s_nested || cpu->gpr[31] != DNLB_SCENE_WORLD_RETURN || !game_loaded()) return;
+    const int request = atomic_exchange(&s_request, -1);
+    if (request >= 0) switch_on(request);
+    if (!s_on) return;
+    if (s_have_prev) stop();
+
+    memcpy(s_cur, memory_get_ram_ptr(), DNLB_RAM_BYTES);
+    ++s_scene_updates;
+    s_pending_flip = 0;
+    s_two_flips = 0;
+    s_scene_extras = 0;
+    s_blended_count = 0;
+    uint32_t shown = last_flip_field();
+    uint32_t last_shown = shown;
+    if (s_scene) record_fields(s_scene_fields, shown - s_last_flip);
+    s_last_real_field = shown;
+    s_last_flip = shown;
+    if (s_scene && s_previous_level == ram_read_word(s_cur, DNLB_LEVEL_NUMBER)) {
+        const int cut = scene_camera_cut();
+        s_scene_cuts += (uint64_t)cut;
+        run_fast();
+        copy_logic_packets();
+        /* A frame too late: the next one is there already. */
+        int32_t step = DNLB_SCENE_STEP;
+        if (psx_mod_read_byte(DNLB_SCENE_NEXT_READY)) step += step / 8;
+        /* Time spent waiting for the disc does not count. So one late frame gives a reserve for the next ones. */
+        uint32_t fields = 1u;
+        s_last_flip = psx_mod_call_guest(cpu, DNLB_VSYNC, DNLB_FIELD_QUERY_RETURN, 0xFFFFFFFFu, 0u, 0u, 0u);
+        for (;;) {
+            s_scene_part += step * (int32_t)fields;
+            if (s_scene_part > 1024) s_scene_part = 1024;
+            if (s_scene_part + step > 1024 + 8) break;
+            if (!make_scene_picture(cpu, s_scene_part, cut)) return;
+            shown = last_flip_field();
+            fields = shown - s_last_flip;
+            record_fields(s_scene_fields, shown - last_shown);
+            s_last_flip = last_shown = shown;
+            if (fields < 1u) fields = 1u;
+            if (fields > 3u) fields = 3u;
+        }
+        if (!cut) blend_scene(cpu, s_scene_part);
+        s_scene_part -= 1024;
+    }
+    run_fast();
+    s_scene = 1;
+    s_scene_pending = 1;
+    s_previous_level = ram_read_word(s_cur, DNLB_LEVEL_NUMBER);
+}
+
+/* The loop's own work until the world is drawn must fit into the same field. */
+static void scene_read(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    (void)address;
+    if (s_scene && !s_nested) run_fast();
+}
+
+/* The game's own picture of a scene frame is drawn. Its time step must hold all fields since its last one. */
+static void scene_flip(struct CPUState* cpu)
+{
+    s_scene_pending = 0;
+    undo_blend();
+    psx_mod_set_guest_cycle_scale_gate(0);
+    if (s_scene_extras) {
+        if (psx_mod_call_guest(cpu, DNLB_VSYNC, DNLB_FIELD_QUERY_RETURN, 0xFFFFFFFFu, 0u, 0u, 0u) ==
+            last_flip_field()) {
+            psx_mod_call_guest(cpu, DNLB_VSYNC, DNLB_FIELD_QUERY_RETURN, 0u, 0u, 0u, 0u);
+        }
+        /* Two fields or more since the last flip: with this word set, Flip waits for one field more and counts it. The
+         * filter below skips that wait. */
+        const uint32_t waits = psx_mod_read_word(DNLB_FLIP_WAITS_LONGER) != 0u;
+        write_word(DNLB_LAST_FLIP_FIELD, s_last_real_field + waits);
+        s_two_flips = 1;
+    }
+    uint8_t* const older = s_prev;
+    s_prev = s_cur;
+    s_cur = older;
+}
+
 /* The logic of this update is done and nothing is drawn yet. */
 static void draw_entry(struct CPUState* cpu, uint32_t address)
 {
@@ -545,6 +837,7 @@ static void draw_entry(struct CPUState* cpu, uint32_t address)
     }
     const int request = atomic_exchange(&s_request, -1);
     if (request >= 0) switch_on(request);
+    if (s_scene) stop();
     ++s_updates;
     s_drawn = 1;
     if (!s_on || !in_play()) {
@@ -574,8 +867,18 @@ static void draw_entry(struct CPUState* cpu, uint32_t address)
  * Scenes with their own loop (the opening of level 1) flip without Draw: they keep the game's own rhythm. */
 static void flip_entry(struct CPUState* cpu, uint32_t address)
 {
-    (void)cpu;
     (void)address;
+    if (s_scene) {
+        if (s_nested) {
+            psx_mod_set_guest_cycle_scale_gate(0);
+            return;
+        }
+        if (s_scene_pending && cpu->gpr[31] == DNLB_SCENE_FLIP_RETURN) {
+            scene_flip(cpu);
+            return;
+        }
+        stop();
+    }
     const int drawn = s_drawn;
     if (!s_nested) {
         s_pending_flip = 1;
@@ -672,6 +975,8 @@ PSX_MOD_CONSTRUCTOR(dnlb_register_smooth) {
     (void)psx_mod_register_savestate_plugin(DNLB_PLUGIN_ID, after_load);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_DRAW, draw_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, flip_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_WORLD, world_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_SCENE_READ, scene_read);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_AFTER_FLIP,
                                                  after_flip_entry);
     (void)psx_mod_register_function_filter_plugin(DNLB_PLUGIN_ID, DNLB_VSYNC,

@@ -1,5 +1,6 @@
 /* Smooth Motion without a game. A made-up main loop, Draw, Flip and VSync run on a 2 MB array and reach the plugin only
  * through the hooks it registered. Independent addresses catch hook mistakes. */
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,6 +68,7 @@ int psx_mod_register_function_filter_plugin(const char* id, uint32_t address, PS
 }
 void psx_mod_set_guest_cycle_scale_gate(int open) { g_gate = open != 0; }
 void psx_mod_set_gpu_time_scale(uint32_t scale) { g_gpu = scale; }
+uint8_t psx_mod_read_byte(uint32_t a) { return g_ram[at(a)]; }
 uint32_t psx_mod_read_word(uint32_t a) { return rr(a); }
 uint16_t psx_mod_read_half(uint32_t a) { return rh(a); }
 void psx_mod_write_word(uint32_t a, uint32_t v) { ++g_plugin_writes; wr(a, v); }
@@ -89,6 +91,8 @@ static uint32_t g_field, g_other_vsync;
 static CPUState g_cpu;
 
 static uint32_t call(uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);
+static uint32_t scene_call(uint32_t function, uint32_t a0, uint32_t a1);
+static int g_in_scene;
 
 /* The draw list: first and last packet per slot, a bit per slot in use. */
 #define LIST 0x80104F08u
@@ -155,8 +159,10 @@ static void game_flip(void)
     g_flip_gate = g_gate;
     g_other_vsync = call(0x8005A124u, 0x80053C00u, 0xFFFFFFFFu, 0, 0, 0);
     if (g_switch_off_in_flip) { g_original = 1; (void)g_changed("frame_rate", "original"); }
-    (void)call(0x8005A124u, 0x80053C98u, 2, 0, 0, 0);
-    uint32_t fields = g_field - rr(0x800729A4u);
+    /* With this word set, a late Flip waits for one field more, and counts it. */
+    const uint32_t passed = g_field - rr(0x800729A4u), longer = rr(0x800729B8u) && passed >= 2u;
+    (void)call(0x8005A124u, 0x80053C98u, longer ? passed + 1u : 2u, 0, 0, 0);
+    uint32_t fields = longer ? passed + 1u : g_field - rr(0x800729A4u);
     if (fields > 8u) fields = 8u;
     const uint32_t step = fields * 5u, position = (rh(0x80072986u) + 1u) & 31u;
     wr(0x800729A4u, g_field); wr(0x80072988u, step); wh(0x80072986u, (uint16_t)position);
@@ -179,7 +185,7 @@ static uint32_t call(uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1, u
     if (!skipped) switch (function) {
     case 0x800CAC94u: game_draw(); break;
     case 0x80053BC4u: game_flip(); break;
-    case 0x80053B38u: event(EV_LAYER5); CHECK(a0 == 5u, "text layer"); break;
+    case 0x80053B38u: event(EV_LAYER5); CHECK(a0 == (g_in_scene ? 0u : 5u), "text layer"); break;
     case 0x80053D84u: event(EV_LAYER2); CHECK(a0 == 2u, "draw layer"); break;
     case 0x80053A94u: event(EV_PREFLIP); break;
     case 0x8004208Cu: event(EV_PACKET); add_packet(a0, g_cpu.gpr[5]); break;
@@ -193,6 +199,8 @@ static uint32_t call(uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1, u
         else if (a0 != 0xFFFFFFFFu) while (g_field - rr(0x800729A4u) < a0) ++g_field;
         result = g_field;
         break;
+    case 0x8004BB28u: case 0x800D8A0Cu: case 0x80019DA0u: case 0x800403CCu: case 0x80026884u: case 0x8004BF68u:
+        result = scene_call(function, a0, g_cpu.gpr[5]); break;
     default: break;
     }
     g_cpu.gpr[31] = old_ra; g_cpu.gpr[2] = result;
@@ -666,15 +674,306 @@ static void test_original(void)
     CHECK(!g_extra && !g_gate && g_gpu == 1u, "Draw applies command off");
 }
 
+/* ---- a scene with its own loop: the disc delivers a frame every 3.2 fields ---- */
+#define SCENE_CAMERA 0x800EB190u
+#define CAST 0x800EEA58u
+#define DUKE 0x80170000u
+#define GUARD 0x80171000u
+#define BOX 0x80172000u
+#define SKELETON 0x80173000u
+#define GUARD_SKELETON 0x80174000u
+#define MATRICES 0x80175000u
+#define BOX_SKELETON 0x80175800u
+#define TYPES 0x80176000u
+#define RECORDS 0x80188000u
+static struct {
+    uint32_t field, step;
+    int32_t camera, duke, box, limb[4], guard_limb[4], box_limb;
+    uint16_t angle, matrix, limb_matrix;
+    uint32_t room, screen, seconds;
+    int gate, gpu, packets;
+} g_pictures[2048];
+static int g_picture_count, g_scene_frame, g_scene_late, g_scene_ready;
+static uint32_t g_scene_begin;
+
+static uint32_t scene_call(uint32_t function, uint32_t a0, uint32_t a1)
+{
+    switch (function) {
+    case 0x8004BB28u: {
+        CHECK(a0 == SCENE_CAMERA && g_picture_count < 2048, "world argument");
+        const int n = g_picture_count++;
+        g_pictures[n].camera = (int32_t)rr(SCENE_CAMERA + 0x64u);
+        g_pictures[n].matrix = rh(SCENE_CAMERA);
+        g_pictures[n].room = rr(SCENE_CAMERA + 0x90u);
+        g_pictures[n].screen = rh(SCENE_CAMERA + 0x20u);
+        g_pictures[n].duke = (int32_t)rr(DUKE + 4u);
+        g_pictures[n].angle = rh(DUKE + 0x1Cu);
+        g_pictures[n].box = (int32_t)rr(BOX + 12u);
+        for (uint32_t i = 0; i < 4u; ++i) {
+            g_pictures[n].limb[i] = (int32_t)rr(SKELETON + 72u + 40u + i * 4u);
+            g_pictures[n].guard_limb[i] = (int32_t)rr(GUARD_SKELETON + 72u + i * 4u);
+        }
+        g_pictures[n].box_limb = (int32_t)rr(BOX_SKELETON + 76u);
+        g_pictures[n].limb_matrix = rh(MATRICES + 32u);
+        g_pictures[n].step = rr(0x80072988u);
+        g_pictures[n].seconds = rr(0x8010B4E0u);
+        g_pictures[n].gate = g_gate; g_pictures[n].gpu = (int)g_gpu;
+        int packets = 0;
+        for (uint32_t i = 0; i < 64u; ++i) packets += rr(LIST_USED + i * 4u) != 0u;
+        g_pictures[n].packets = packets;
+        for (uint32_t i = 0; i < 64u; ++i) wr(LIST_USED + i * 4u, 0u);
+        wr(0x800E8000u, rr(0x800E8000u) + 1u); /* drawing changes a timer */
+        wr(LEVEL_START + 0x30u, rr(LEVEL_START + 0x30u) + 1u);
+        wr(0x80102000u, rr(0x80102000u) + 1u); /* and the disc interrupt writes the next frame */
+        return 1u;
+    }
+    case 0x800D8A0Cu: CHECK(a0 == SCENE_CAMERA + 0x64u, "room of the camera"); return a1 + 100u;
+    case 0x80019DA0u: CHECK(a0 == SCENE_CAMERA && a1 == SCENE_CAMERA + 0x20u, "screen matrix"); wh(a1, rh(a0)); return 0u;
+    case 0x800403CCu:
+        CHECK(a0 == DUKE && a1 == MATRICES, "Duke's limbs");
+        wh(MATRICES + 32u, (uint16_t)rr(SKELETON + 72u + 40u + 4u));
+        wr(DUKE + 16u, 0x5555u);
+        return 0u;
+    default: return 0u;
+    }
+}
+
+static void turn_limb(uint32_t address, double degrees, int negative)
+{
+    const double half = degrees * 3.14159265358979323846 / 360.0, sign = negative ? -4096.0 : 4096.0;
+    wr(address, (uint32_t)(int32_t)lrint(cos(half) * sign));
+    wr(address + 4u, (uint32_t)(int32_t)lrint(sin(half) * sign));
+}
+
+static void start_scene(void)
+{
+    start(1u);
+    (void)g_command("clear", NULL, 0);
+    g_in_scene = 1; g_picture_count = 0; g_scene_frame = 0; g_scene_late = 0; g_scene_ready = 0; g_scene_begin = g_field;
+    wr(0x800729B8u, 1u);
+    wr(0x8010A978u, TYPES); wr(0x8010A97Cu, RECORDS);
+    wh(TYPES + 1u * 2u, 0x100u); wh(TYPES + 5u * 2u, 0x200u); wh(TYPES + 9u * 2u, 0x300u);
+    wr(RECORDS + 0x100u, 1u); wr(RECORDS + 0x200u, 3u); wr(RECORDS + 0x300u, 2u);
+    wr(CAST + 128u * 4u, DUKE); wr(CAST + 200u * 4u, GUARD); wr(CAST + 255u * 4u, BOX);
+    wh(DUKE + 0x2Cu, 1u); wh(GUARD + 0x2Cu, 5u); wh(BOX + 0x2Cu, 9u);
+    wr(DUKE + 60u, SKELETON); wr(GUARD + 60u, GUARD_SKELETON); wr(BOX + 60u, BOX_SKELETON);
+    wr(DUKE + 56u, MATRICES);
+    wr(SKELETON, 0xAB02u); wr(GUARD_SKELETON, 1u); wr(BOX_SKELETON, 1u);
+    wr(SKELETON + 72u, 4096u);
+}
+
+/* One pass of the scene loop. Every value moves by the same amount per scene frame. */
+static void scene_update(void)
+{
+    const int n = g_scene_frame++;
+    const uint32_t due = g_scene_begin + (uint32_t)(n * 16 / 5) + (uint32_t)g_scene_late;
+    while ((int32_t)(g_field - due) < 0) ++g_field;
+    g_ram[at(0x800702B0u)] = (uint8_t)g_scene_ready;
+    const uint16_t ring = rh(0x80072986u);
+    (void)call(0x800AFFFCu, 0x800B0A00u, 0, 0, 0, 0);
+    wr(SCENE_CAMERA + 0x64u, (uint32_t)(n * 1024)); wr(SCENE_CAMERA + 0x90u, (uint32_t)n);
+    wh(SCENE_CAMERA, (uint16_t)(4096 - n * 32)); wh(SCENE_CAMERA + 0x20u, (uint16_t)(4096 - n * 32));
+    wr(DUKE + 4u, (uint32_t)(n * -512)); wh(DUKE + 0x1Cu, (uint16_t)((n * 256) & 4095)); wr(BOX + 12u, (uint32_t)(n * 256));
+    turn_limb(SKELETON + 72u + 40u, n * 10.0, n & 1);
+    turn_limb(GUARD_SKELETON + 72u, n * -8.0, 0);
+    wr(BOX_SKELETON + 72u, 4096u); wr(BOX_SKELETON + 76u, (uint32_t)((n & 1) * 1000));
+    wh(MATRICES + 32u, (uint16_t)rr(SKELETON + 72u + 40u + 4u));
+    wr(DUKE + 16u, (uint32_t)n);
+    wr(PACKETS, 0x03000000u); wr(PACKETS + 4u, 0x1234u); add_packet(40u, PACKETS); /* the subtitle */
+    wr(0x80108F10u, PACKETS + 0x100u); wr(0x80108F18u, PACKETS + 0x10000u);
+    memcpy(g_after_logic, g_ram, sizeof g_ram);
+    if (call(0x8004BB28u, 0x800B0A3Cu, SCENE_CAMERA, 0, 0, 0)) {
+        (void)call(0x80053B38u, 0x800B0A4Cu, 0, 0, 0, 0);
+        (void)call(0x80026884u, 0x800B0A54u, SCENE_CAMERA, 0, 0, 0);
+    }
+    (void)call(0x8004BF68u, 0x800B0A5Cu, 0, 0, 0, 0);
+    (void)call(0x80053BC4u, 0x800B0A84u, 1, 0, 0, 0);
+    /* A load brings 12. */
+    CHECK(rh(0x80072986u) == (((g_load_in_flip ? 12u : ring) + 1u) & 31u), "one time step per scene frame");
+}
+
+static void test_scene_rhythm(void)
+{
+    start_scene();
+    uint32_t steps = 0;
+    for (int i = 0; i < 101; ++i) {
+        scene_update();
+        if (i) steps += rr(0x80072988u);
+        g_pictures[g_picture_count - 1].field = g_field;
+        CHECK(g_flip_gate == 0, "scene flips run at normal speed");
+        /* What the drawing changed once stays once, whatever number of pictures. */
+        CHECK(rr(0x800E8000u) == (uint32_t)(i + 1) && rr(LEVEL_START + 0x30u) == (uint32_t)(i + 1), "extra drawing undone");
+        CHECK(rr(SCENE_CAMERA + 0x64u) == word_in(g_after_logic, SCENE_CAMERA + 0x64u) &&
+              rr(SCENE_CAMERA + 0x90u) == word_in(g_after_logic, SCENE_CAMERA + 0x90u) &&
+              rr(DUKE + 4u) == word_in(g_after_logic, DUKE + 4u) && rh(DUKE + 0x1Cu) == half_in(g_after_logic, DUKE + 0x1Cu) &&
+              rr(DUKE + 16u) == word_in(g_after_logic, DUKE + 16u) &&
+              rh(MATRICES + 32u) == half_in(g_after_logic, MATRICES + 32u) &&
+              !memcmp(g_ram + at(SKELETON), g_after_logic + at(SKELETON), 0x200u) &&
+              !memcmp(g_ram + at(GUARD_SKELETON), g_after_logic + at(GUARD_SKELETON), 0x200u), "blend undone after the scene picture");
+    }
+    CHECK(rr(0x80102000u) == (uint32_t)g_picture_count, "the disc's buffers are left alone");
+    /* 100 frames of 3.2 fields: a picture for every field. */
+    CHECK(g_picture_count >= 318 && g_picture_count <= 322, "a picture per field");
+    CHECK(g_field - g_scene_begin >= 318u && g_field - g_scene_begin <= 326u, "scene keeps its length");
+    CHECK(steps >= 5u * 316u && steps <= 5u * 326u, "game time keeps its length");
+    CHECK(s_scene_updates == 101u && s_scene_pictures == (uint64_t)g_picture_count - 101u && !s_scene_cuts, "scene counters");
+    CHECK(s_scene_fields[1] >= 310u && !s_scene_fields[0], "one field per picture");
+    int extras = 0;
+    for (int i = 8; i < g_picture_count; ++i) {
+        const int32_t moved = g_pictures[i].camera - g_pictures[i - 1].camera;
+        CHECK(moved >= 280 && moved <= 361, "even camera steps");
+        const double where = g_pictures[i].camera / 1024.0;
+        CHECK(fabs(g_pictures[i].duke + where * 512.0) <= 2.0 && fabs(g_pictures[i].box - where * 256.0) <= 2.0, "actors move with the camera");
+        CHECK(fabs(remainder(g_pictures[i].angle - where * 256.0, 4096.0)) <= 2.0, "angle, also over a full turn");
+        CHECK(fabs((int16_t)g_pictures[i].matrix - (4096.0 - where * 32.0)) <= 2.0 && g_pictures[i].screen == g_pictures[i].matrix, "camera matrices");
+        const double limb = 2.0 * atan2(g_pictures[i].limb[1], g_pictures[i].limb[0]) * 180.0 / 3.14159265358979323846;
+        CHECK(fabs(remainder(limb - where * 10.0, 360.0)) < 0.3, "Duke's limb, shorter way");
+        const double guard = 2.0 * atan2(g_pictures[i].guard_limb[1], g_pictures[i].guard_limb[0]) * 180.0 / 3.14159265358979323846;
+        CHECK(fabs(remainder(guard + where * 8.0, 360.0)) < 0.3, "guard's limb");
+        CHECK(g_pictures[i].limb_matrix == (uint16_t)g_pictures[i].limb[1], "Duke's limb matrices belong to the picture");
+        CHECK(g_pictures[i].box_limb % 1000 == 0, "an object has no limbs");
+        CHECK(g_pictures[i].room >= 100u, "room of the blended camera");
+        CHECK(g_pictures[i].packets == 1, "subtitle in every picture");
+        CHECK(g_pictures[i].gate && g_pictures[i].gpu == 64, "scene pictures drawn fast");
+        extras += !g_pictures[i].step && !g_pictures[i].seconds;
+    }
+    CHECK(extras > 200 && extras < g_picture_count - 80, "no time passes in extra pictures only");
+
+    /* Play begins: the loop's own Draw ends the scene. */
+    g_in_scene = 0;
+    wr(0x80108F1Cu, LEVEL_START);
+    update();
+    CHECK(!s_scene && !s_scene_pending && s_have_prev, "play follows the scene");
+}
+
+static void test_scene_late_disc(void)
+{
+    start_scene();
+    uint64_t at_start = 0;
+    for (int i = 0; i < 40; ++i) {
+        if (i == 20) g_scene_late = 4; /* the disc is late once and stays behind */
+        scene_update();
+        const uint64_t slow = s_scene_fields[2] + s_scene_fields[3] + s_scene_fields[4] + s_scene_fields[5] + s_scene_fields[6];
+        /* Only the first frames have no reserve yet. */
+        if (i == 7) at_start = slow;
+        if (i == 19) CHECK(slow == at_start && slow <= 3u, "even before the wait");
+        if (i == 39) CHECK(slow == at_start + 1u, "one wait gives one late picture");
+    }
+    for (int i = 8; i < g_picture_count; ++i) {
+        const int32_t moved = g_pictures[i].camera - g_pictures[i - 1].camera;
+        CHECK(moved >= 0 && moved <= 1024, "never backwards");
+    }
+}
+
+/* The disc is ahead all the time: the pictures go a little faster, until the scene has caught up. */
+static void test_scene_catches_up(void)
+{
+    start_scene();
+    for (int i = 0; i < 10; ++i) scene_update();
+    g_scene_ready = 1;
+    scene_update();
+    const int first = g_picture_count;
+    scene_update();
+    CHECK(g_picture_count > first + 1, "pictures while catching up");
+    for (int i = first + 1; i < g_picture_count; ++i)
+        CHECK(g_pictures[i].camera - g_pictures[i - 1].camera >= 358, "an eighth faster");
+    g_in_scene = 0;
+}
+
+static void test_scene_cut(void)
+{
+    for (int way = 0; way < 3; ++way) {
+        start_scene();
+        for (int i = 0; i < 6; ++i) scene_update();
+        const int before = g_picture_count;
+        if (way == 0) g_scene_frame += 40;         /* the camera jumps */
+        if (way == 1) wh(SCENE_CAMERA + 16u, 1401u); /* or turns at once */
+        if (way == 2) wh(SCENE_CAMERA + 16u, 1400u); /* a fast turn is no cut */
+        if (way == 0) g_scene_begin -= 128u;
+        scene_update();
+        CHECK(s_scene_cuts == (way < 2), "cut counter");
+        for (int i = before; i < g_picture_count; ++i)
+            CHECK((g_pictures[i].camera == (g_scene_frame - 1) * 1024) == (way < 2), "a cut shows the new view at once");
+    }
+}
+
+static void test_scene_ends(void)
+{
+    char reply[1024];
+    /* Original keeps the game's own loop. */
+    start_scene();
+    g_original = 1; (void)g_changed("frame_rate", "original");
+    g_plugin_writes = 0;
+    for (int i = 0; i < 5; ++i) scene_update();
+    CHECK(g_picture_count == 5 && !g_plugin_writes && !g_gate && g_gpu == 1u, "original scene untouched");
+    /* The debug switch in the middle. */
+    start_scene();
+    for (int i = 0; i < 5; ++i) scene_update();
+    (void)g_command("off", reply, (int)sizeof reply);
+    int before = g_picture_count;
+    scene_update();
+    CHECK(g_picture_count == before + 1 && !s_scene && !g_gate, "switched off in a scene");
+    /* A savestate load while a scene picture is flipped. */
+    start_scene();
+    for (int i = 0; i < 5; ++i) scene_update();
+    g_load_in_flip = 1;
+    before = g_picture_count;
+    scene_update();
+    g_load_in_flip = 0;
+    CHECK(!s_scene && !s_nested && !g_gate, "a load ends the scene");
+    CHECK(g_picture_count == before + 2, "no more pictures after the load");
+    for (int i = 0; i < 4; ++i) scene_update();
+    CHECK(s_scene, "and the loaded scene runs again");
+    /* Another flip, such as a page, ends it. */
+    (void)call(0x80053BC4u, 0x800A6BF8u, 1, 0, 0, 0);
+    CHECK(!s_scene && !g_gate, "a flip from elsewhere ends the scene");
+    /* The world drawn from elsewhere is not a scene. */
+    g_picture_count = 0;
+    (void)call(0x8004BB28u, 0x800CB000u, SCENE_CAMERA, 0, 0, 0);
+    CHECK(g_picture_count == 1 && !s_scene, "world of the normal loop");
+    /* A new level. */
+    start_scene();
+    for (int i = 0; i < 3; ++i) scene_update();
+    wr(0x8006E1A4u, 2u);
+    before = g_picture_count;
+    scene_update();
+    CHECK(g_picture_count == before + 1, "no picture between two levels");
+    g_in_scene = 0;
+}
+
+static void test_scene_bad_data(void)
+{
+    static const uint32_t bad[] = {0u, 3u, 0x801FFFF0u, 0x90000000u, 0x80170001u, 0xFFFFFFFFu};
+    for (unsigned i = 0; i < 6u; ++i) {
+        start_scene();
+        scene_update();
+        wr(DUKE + 60u, bad[i]); wr(GUARD + 60u, bad[i]); wr(CAST + 255u * 4u, bad[i]); wr(CAST + 130u * 4u, bad[i]);
+        for (int k = 0; k < 4; ++k) scene_update();
+        CHECK(s_scene, "bad pointers are left out");
+        start_scene();
+        scene_update();
+        wr(SKELETON, 200u); wr(0x8010A978u, bad[i]);
+        for (int k = 0; k < 4; ++k) scene_update();
+        CHECK(s_scene, "bad counts are left out");
+    }
+    g_in_scene = 0;
+}
+
 int main(void)
 {
-    static const uint32_t hooks[] = {0x800CAC94u, 0x80053BC4u, 0x80055564u, 0x8005A124u,
-                                     0x80057898u, 0x80057ED0u, 0x80028CCCu};
-    CHECK(g_hook_count == 7, "number of hooks");
-    for (int i = 0; i < 7; ++i) CHECK(g_hooks[i].address == hooks[i], "hook address");
+    static const uint32_t hooks[] = {0x800CAC94u, 0x80053BC4u, 0x8004BB28u, 0x800AFFFCu, 0x80055564u,
+                                     0x8005A124u, 0x80057898u, 0x80057ED0u, 0x80028CCCu};
+    CHECK(g_hook_count == 9, "number of hooks");
+    for (int i = 0; i < 9; ++i) CHECK(g_hooks[i].address == hooks[i], "hook address");
     test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_order_and_texts(); test_logic_packets();
     test_no_extra_picture(); test_jumps_and_lists(); test_filters(); test_original();
     test_interrupted_flips(); test_object_bounds(); test_reply_capacity();
+    test_scene_rhythm();
+    test_scene_late_disc();
+    test_scene_catches_up();
+    test_scene_cut();
+    test_scene_ends();
+    test_scene_bad_data();
     printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures != 0;
 }

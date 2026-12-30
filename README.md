@@ -25,9 +25,9 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 - **Not tested yet**: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
   Linux and macOS.
 - **Disc**: USA (SLUS-01002), one data track and no CD audio.
-- **Smooth Motion**: draws one extra picture between two game updates, for up to 60 pictures a second in play. It is on
-  by default; `Original` on the Mods page switches it off. Openings and menus keep their own rhythm. Heavy scenes may
-  not reach full speed on every PC. Sound and real controllers are not tested with it yet.
+- **Smooth Motion**: draws extra pictures between two game updates, for up to 60 pictures a second in play and in the
+  scenes made with the 3D engine, such as the opening of level 1. It is on by default; `Original` on the Mods page
+  switches it off. Menus and the story movies keep their own rhythm. Heavy scenes may run slower.
 - **Widescreen**: shows more of the level at the sides, 16:9 by default, up to 21:9; `4:3 (original)` on the Mods page
   switches it off. Menus and split screen stay 4:3. Story movies are enlarged to the full height of the screen without
   cutting anything off; `Movies in widescreen` switches that off. In a wide view the walls beside the camera that the
