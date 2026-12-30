@@ -78,6 +78,25 @@ build-win/dnlb_smooth_test.exe
 - In a mod manifest the default of a boolean option must be a string: `default = "true"`. A bare `true` counts as off.
 - Test without the disc: the two commands above with `dnlb_widescreen_test` and with `dnlb_near_clip_test`.
 
+## Steady Geometry
+
+`src/dnlb_geometry.c` (plugin), option package `dnlb.enhancement.geometry`: `steady` (default) or `original`.
+
+- The console rounds every corner to a whole pixel. The hooks 0x800101E8 (objects) and 0x80011EA8 (rooms) keep the exact
+  corners when the game stores them in its table. The link hooks 0x8001070C (objects) and 0x80012344 (rooms) attach them
+  to the finished packet.
+- It uses the light tracking of the framework (`pgxp_set_manual_transport`). The general tracking costs 60 to 77 % more
+  CPU time here, and the near clip switches it off.
+- The game splits close room walls into 4 or 16 pieces, in the packets after the whole wall. The plugin works out the
+  corners of the pieces from the exact corners of the wall.
+- A polygon at the screen limit (-1024 or 1023), or larger than 1023x511, stays rounded. With exact corners the framework
+  would draw it in full size: in level 5 a beam at the camera then covered the picture.
+- Flip only sets a mark. The first hook of the next picture removes the points of the picture before the last one.
+- Thin dashed lines between some walls belong to the game. They are there with `original` too.
+- A change of `mod_instruction_sites` in `game.toml` needs `generate` and a rebuild. `DNLB_GEOMETRY=0` switches the plugin
+  off for test runs.
+- Test without the disc: the two commands above with `dnlb_geometry_test`.
+
 ## Disc facts
 
 - One data track (MODE2/2352), 300,941 sectors, 707,813,232 bytes. No CD audio. 445 files. The checksums are in

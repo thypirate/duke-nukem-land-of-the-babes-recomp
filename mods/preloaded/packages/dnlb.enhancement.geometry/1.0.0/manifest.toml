@@ -1,0 +1,39 @@
+format_version = 5
+id = "dnlb.enhancement.geometry"
+version = "1.0.0"
+name = "Steady Geometry"
+author = "duke-nukem-land-of-the-babes-recomp"
+description = "Reduces jitter as the camera moves."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01002"
+
+[[feature]]
+id = "geometry"
+name = "Steady Geometry"
+description = "Walls and characters look steadier. Textures bend less."
+group = "Video"
+default_enabled = true
+
+[[option]]
+feature = "geometry"
+id = "mode"
+label = "Correction"
+description = "Choose Original for the PlayStation look."
+group = "Video"
+type = "choice"
+default = "steady"
+
+[[option.choice]]
+value = "steady"
+label = "Steady (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
+
+[[plugin]]
+feature = "geometry"
+id = "dnlb.geometry"

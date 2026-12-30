@@ -32,6 +32,8 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
   switches it off. Menus and split screen stay 4:3. Story movies are enlarged to the full height of the screen without
   cutting anything off; `Movies in widescreen` switches that off. In a wide view the walls beside the camera that the
   original leaves out are drawn too; `Fill gaps beside the camera` switches that off. Both need the OpenGL renderer.
+- **Steady Geometry**: walls and characters no longer jitter as the camera moves, and textures bend less. It is on by
+  default; `Original` on the Mods page switches it off. It is tested with the OpenGL renderer only.
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.

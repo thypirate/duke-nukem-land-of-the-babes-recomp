@@ -47,7 +47,10 @@ mod_function_entry_funcs = [
   "0x80011FE0", # room renderer: is this triangle drawn?
   "0x80012100", # room renderer: is this quad drawn?
   "0x80012344", # room renderer: puts a finished packet in the draw list
+  "0x8001070C", # object renderer: puts a finished packet in the draw list
 ]
+# Steady Geometry (src/dnlb_geometry.c): three projected corners are in the table of the object and the room renderer.
+mod_instruction_sites = ["0x800101E8", "0x80011EA8"]
 
 [runtime]
 window_title = "Duke Nukem Land of the Babes Recompiled"
