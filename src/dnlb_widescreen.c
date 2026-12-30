@@ -5,6 +5,7 @@
 
 #include "cpu_state.h"
 #include "mod_plugins.h"
+#include "dnlb_near_clip.h"
 
 /* The framework draws a margin at both sides of the 512x240 picture, but the game leaves out everything outside its own
  * view rectangle. This plugin widens that rectangle while the game draws the level, and puts it back for the HUD. */
@@ -130,6 +131,7 @@ static void after_load(void)
 {
     forget_picture();
     psx_mod_set_guest_cycle_scale_gate(0);
+    dnlb_near_clip_after_load();
 }
 
 /* A plan that omits this plugin never calls activate. Reset host state only. */
@@ -138,12 +140,16 @@ static void session_reset(void)
     forget_picture();
     s_active = 0;
     s_debug_margin = 0;
+    dnlb_near_clip_reset();
 }
 
 static void activate(void)
 {
     session_reset();
     s_active = psx_mod_apply_widescreen_options("DNLB_WIDESCREEN", "DNLB_SIDE_FILL", NULL, NULL);
+    const int fill_gaps = psx_mod_option_bool(
+        psx_mod_option_is("fill_gaps", "false") == 0, "DNLB_NEAR_CLIP");
+    dnlb_near_clip_activate(s_active && fill_gaps);
     if (s_active) psx_mod_set_world_scene_predicate(in_wide_scene);
 }
 

@@ -5,6 +5,7 @@
 
 #include "cpu_state.h"
 #include "mod_plugins.h"
+#include "dnlb_near_clip.h"
 
 static uint8_t g_ram[0x200000];
 static int g_failures;
@@ -14,6 +15,13 @@ static int g_scale;
 static int g_gate_calls;
 static int g_margin;
 static int g_apply_result;
+static int g_near_clip;
+static int g_manual_transport;
+static int g_near_activate_calls;
+static int g_near_reset_calls;
+static int g_near_load_calls;
+static int g_fill_option_choice;
+static int g_near_env_override;
 static int g_reads;
 static PSXModActivationCallback g_reset;
 static uint64_t g_writes;
@@ -154,6 +162,47 @@ int psx_mod_apply_widescreen_options(const char* aspect, const char* fill,
     return g_apply_result;
 }
 
+void psx_mod_set_near_clip(int enabled)
+{
+    g_near_clip = enabled != 0;
+}
+
+void pgxp_set_manual_transport(int enabled)
+{
+    g_manual_transport = enabled != 0;
+}
+
+int psx_mod_option_is(const char* option_id, const char* value)
+{
+    CHECK(strcmp(option_id, "fill_gaps") == 0, "fill gaps option id");
+    CHECK(strcmp(value, "false") == 0, "fill gaps off value");
+    return g_fill_option_choice;
+}
+
+int psx_mod_option_bool(int choice, const char* env_name)
+{
+    CHECK(strcmp(env_name, "DNLB_NEAR_CLIP") == 0, "near clip environment name");
+    return g_near_env_override ? 0 : choice;
+}
+
+void dnlb_near_clip_activate(int on)
+{
+    ++g_near_activate_calls;
+    g_near_clip = on != 0;
+    g_manual_transport = on != 0;
+}
+
+void dnlb_near_clip_reset(void)
+{
+    ++g_near_reset_calls;
+    g_near_clip = 0;
+}
+
+void dnlb_near_clip_after_load(void)
+{
+    ++g_near_load_calls;
+}
+
 void psx_mod_set_world_scene_predicate(PSXModWorldScenePredicate predicate)
 {
     g_scene = predicate;
@@ -185,6 +234,8 @@ static void reset_game(void)
     g_scale = 1;
     g_margin = 85;
     g_apply_result = 1;
+    g_fill_option_choice = 0;
+    g_near_env_override = 0;
     g_scene = NULL;
     g_writes = 0;
     g_gate_calls = 0;
@@ -478,6 +529,35 @@ static void test_menu_and_activation(void)
     CHECK(g_gate_calls == 0, "4:3 never touches the gate");
 }
 
+static void test_near_clip_connection(void)
+{
+    reset_game();
+    CHECK(g_near_clip == 1 && g_manual_transport == 1,
+          "wide activation enables near clip and manual transport");
+
+    reset_game();
+    g_fill_option_choice = 1;
+    g_activate();
+    CHECK(g_near_clip == 0, "fill_gaps false disables near clip");
+
+    reset_game();
+    g_near_env_override = 1;
+    g_activate();
+    CHECK(g_near_clip == 0, "DNLB_NEAR_CLIP=0 disables near clip");
+
+    reset_game();
+    g_apply_result = 0;
+    g_activate();
+    CHECK(g_near_clip == 0 && g_manual_transport == 0,
+          "4:3 activation disables near clip");
+
+    g_restore();
+    CHECK(g_near_load_calls >= 1, "savestate load calls near clip forget");
+    g_reset();
+    CHECK(g_near_reset_calls >= 1 && g_near_clip == 0,
+          "session reset calls near clip reset");
+}
+
 static void test_debug(void)
 {
     reset_game();
@@ -565,6 +645,7 @@ int main(void)
     test_cleanup();
     test_savestate();
     test_menu_and_activation();
+    test_near_clip_connection();
     test_debug();
 
     if (g_failures != 0) {

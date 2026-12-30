@@ -51,7 +51,7 @@ On 29 December 2026: the first Windows build works.
 - Test without the disc, in the project folder:
 
 ```bash
-clang -std=c11 -O1 -Wall -Wextra -Werror -Ipsxrecomp/runtime/include tests/dnlb_smooth_test.c -o build-win/dnlb_smooth_test.exe
+clang -std=c11 -O1 -Wall -Wextra -Werror -Ipsxrecomp/runtime/include -Isrc tests/dnlb_smooth_test.c -o build-win/dnlb_smooth_test.exe
 build-win/dnlb_smooth_test.exe
 ```
 
@@ -65,7 +65,13 @@ build-win/dnlb_smooth_test.exe
 - The wide view costs the game more CPU time, so the plugin opens the `guest_cycle_scale` gate for the world draw. When
   Smooth Motion already holds the gate open, it stays open.
 - An option change needs a restart of the game.
-- Test without the disc: the two commands above with `dnlb_widescreen_test`.
+- Near clip, `src/dnlb_near_clip.c`, option `fill_gaps`: the game leaves out a room wall when one corner is behind the
+  camera, which shows as a black area at the side of a wide view. The hooks at the room renderer's tests (0x80011FE0
+  triangle, 0x80012100 quad) answer "draw" for such a wall, and the hook at the link routine (0x80012344) gives the
+  framework its true corners. The wall goes into draw order slot 0x7FE, behind everything, so it only fills empty
+  areas. Rooms only, not objects. OpenGL renderer only. `DNLB_NEAR_CLIP=0` switches it off for test runs.
+- In a mod manifest the default of a boolean option must be a string: `default = "true"`. A bare `true` counts as off.
+- Test without the disc: the two commands above with `dnlb_widescreen_test` and with `dnlb_near_clip_test`.
 
 ## Disc facts
 
