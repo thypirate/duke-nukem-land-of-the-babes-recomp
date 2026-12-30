@@ -1,0 +1,39 @@
+format_version = 5
+id = "dnlb.enhancement.response"
+version = "1.0.0"
+name = "Quick Controls"
+author = "duke-nukem-land-of-the-babes-recomp"
+description = "Duke turns and aims sooner after a button press."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01002"
+
+[[feature]]
+id = "response"
+name = "Quick Controls"
+description = "Shortens the delay between a button press and Duke's turn by about a third. His full turning speed stays the same."
+group = "Controls"
+default_enabled = true
+
+[[option]]
+feature = "response"
+id = "mode"
+label = "Turning and aiming"
+description = "Quick reacts about one and a half times as fast. Choose Original for the PlayStation timing."
+group = "Controls"
+type = "choice"
+default = "quick"
+
+[[option.choice]]
+value = "quick"
+label = "Quick (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
+
+[[plugin]]
+feature = "response"
+id = "dnlb.response"

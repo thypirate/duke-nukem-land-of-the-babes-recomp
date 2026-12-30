@@ -38,6 +38,8 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
   Duke turns into it when he walks. Hold R1 to aim: the camera stands behind his shoulder, he stays in sight, and the
   right stick aims. Speed, inverted axes and the original aim view are options. The game's own analog movement on the
   left stick is on: walk at half tilt, run at full tilt.
+- **Quick Controls**: Duke reacts about one and a half times as fast when he turns and aims. His full turning speed is
+  unchanged. `Original` on the Mods page switches it off.
 - **Full Models**: a few characters lose detail when they are far away in the original game. This keeps their full model.
   It is on by default; `Original` on the Mods page switches it off.
 - **In-game menu, save states and launcher** in one look, drawn after the game's own green and yellow. F10 or Select + L3

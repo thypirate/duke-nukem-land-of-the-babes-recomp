@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
 Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion,
-widescreen, Steady Geometry, the right-stick camera and full models. Its goals, in order:
+widescreen, Steady Geometry, the right-stick camera, quick controls and full models. Its goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -131,6 +131,19 @@ build-win/dnlb_smooth_test.exe
 - A change of the hook lines in `game.toml` needs `generate` and a rebuild. `DNLB_CAMERA=0` switches the plugin off
   for test runs.
 - Test without the disc: the two commands above with `dnlb_camera_test`.
+
+## Quick Controls
+
+`src/dnlb_response.c` (plugin), option package `dnlb.enhancement.response`: `quick` (default) or `original`.
+
+- The game moves Duke's heading, aim height and lean a quarter of the way to their target per update, in the routine
+  0x8002D47C (a1 divisor). The hook there sets the divisor to 3 for three callers in 0x8009B300.
+- The turn settings at 0x80072868, 0x8007286E and 0x8007287A hold the time to full speed, the first speed and the full
+  speed. Quick takes two thirds of the time and one and a half times the first speed. The full speed stays the same.
+  Twice as fast was too much for the owner (30 December 2026).
+- The settings are in the game's RAM and so in its savestates. The hook checks them at every update, also with `original`.
+- A change of the hook line in `game.toml` needs `generate` and a rebuild. `DNLB_RESPONSE=0` switches it off for test runs.
+- Test without the disc: the two commands above with `dnlb_response_test`.
 
 ## Full Models
 

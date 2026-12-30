@@ -51,6 +51,7 @@ mod_function_entry_funcs = [
   "0x80013C08", # packet memory: waits for the GPU
   "0x8001070C", # object renderer: puts a finished packet in the draw list
   "0x8004E394", # follow camera of one player: start
+  "0x8002D47C", # Quick Controls (src/dnlb_response.c): part of a distance, for Duke's heading and aim
   "0x80041600", # Full Models (src/dnlb_full_models.c): chooses the model of one character by its distance
 ]
 mod_instruction_sites = [
