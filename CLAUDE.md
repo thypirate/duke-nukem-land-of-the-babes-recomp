@@ -125,8 +125,8 @@ build-win/dnlb_smooth_test.exe
 - The owner approved the design on 30 December 2026. Everything is drawn from plain shapes, with no game art.
 - A change of the look goes into `thypirate/psx-port-common`, on its own branch. Push that repo before this one.
 - `port-common/tests/menu_preview.sh` draws every screen as a picture, without the game.
-- The launcher keeps recomp-ui's own boxes and texts. With the pin 6e8a77f its controller and memory card pictures show
-  Sony marks. The other ports pin 65d1b18, which has its own art. Move the pin before a release.
+- The launcher keeps recomp-ui's own boxes and texts. Its brand mark, controller and memory card pictures are original art
+  since recomp-ui 65d1b18. Never go back to an older pin: those pictures show Sony marks.
 
 ## Disc facts
 
