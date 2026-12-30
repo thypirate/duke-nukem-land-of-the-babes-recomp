@@ -1,0 +1,180 @@
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "cpu_state.h"
+#include "mod_plugins.h"
+
+/* The framework draws a margin at both sides of the 512x240 picture, but the game leaves out everything outside its own
+ * view rectangle. This plugin widens that rectangle while the game draws the level, and puts it back for the HUD. */
+
+#define DNLB_PLUGIN_ID "dnlb.widescreen"
+
+/* x, y, width and height of the view, signed halfwords. The game writes them again before every world draw. */
+static const uint32_t DNLB_VIEW_RECT = 0x8010B558u;
+/* word: 0 one view, 1 vertical, 2 horizontal, 3 diagonal split. */
+static const uint32_t DNLB_VIEW_SPLIT = 0x8010ADA8u;
+/* word: goes up by one per field (1/60 second). */
+static const uint32_t DNLB_FIELD_COUNTER = 0x80073DD4u;
+/* draws rooms, objects and effects of one view. */
+static const uint32_t DNLB_WORLD_RENDERER = 0x8004BB28u;
+/* the next routine that Draw calls. HUD and texts follow it. */
+static const uint32_t DNLB_AFTER_WORLD = 0x800549E0u;
+/* waits for fields and presents a picture. */
+static const uint32_t DNLB_FLIP = 0x80053BC4u;
+/* Draw is part of the game code. The menu code uses the same memory. */
+static const uint32_t DNLB_DRAW = 0x800CAC94u;
+static const uint32_t DNLB_DRAW_FIRST_WORD = 0x27BDFFB8u;
+
+enum { FULL_X = -256, FULL_Y = -120, FULL_WIDTH = 512, FULL_HEIGHT = 240 };
+
+/* A scene stays wide this many fields after its last picture. */
+static const uint32_t DNLB_SCENE_FIELDS = 12u;
+
+static int s_active;    /* an aspect wider than 4:3 is chosen */
+static int s_widened;   /* the rectangle is ours until it is put back */
+static int s_gate_ours; /* the CPU gate was shut and we opened it */
+static uint32_t s_scene_field; /* the field of the last wide world draw */
+
+/* The debug server runs on its own thread and may not read guest RAM or the renderer: it reads only these. */
+static atomic_int s_wide_scene; /* the last world draw was one full view */
+static atomic_int s_debug_margin;
+static atomic_int s_last_rectangle[4];
+static _Atomic uint64_t s_pictures_widened;
+static _Atomic uint64_t s_put_back_after_world;
+static _Atomic uint64_t s_put_back_at_flip;
+static _Atomic uint64_t s_gate_opened;
+
+static int game_loaded(void)
+{
+    return psx_mod_read_word(DNLB_DRAW) == DNLB_DRAW_FIRST_WORD;
+}
+
+static int in_wide_scene(void)
+{
+    return s_active && s_wide_scene && game_loaded() &&
+           psx_mod_read_word(DNLB_FIELD_COUNTER) - s_scene_field <= DNLB_SCENE_FIELDS;
+}
+
+static void close_our_gate(void)
+{
+    if (!s_gate_ours) return;
+    psx_mod_set_guest_cycle_scale_gate(0);
+    s_gate_ours = 0;
+}
+
+static void world_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    (void)address;
+    if (!s_active) return;
+    /* Smooth Motion nests Draw and Flip. Each view starts with a fresh rectangle even after missed cleanup. */
+    const int margin = psx_mod_widescreen_x_margin();
+    s_debug_margin = margin;
+    s_widened = 0;
+    close_our_gate();
+    s_wide_scene = 0;
+    if (!game_loaded()) return;
+
+    int rect[4];
+    for (uint32_t i = 0; i < 4u; ++i) {
+        rect[i] = (int16_t)psx_mod_read_half(DNLB_VIEW_RECT + i * 2u);
+        s_last_rectangle[i] = rect[i];
+    }
+    if (rect[0] != FULL_X || rect[1] != FULL_Y || rect[2] != FULL_WIDTH || rect[3] != FULL_HEIGHT) return;
+    if (psx_mod_read_word(DNLB_VIEW_SPLIT) != 0u) return;
+    s_scene_field = psx_mod_read_word(DNLB_FIELD_COUNTER);
+    s_wide_scene = 1;
+    if (margin <= 0) return;
+    psx_mod_write_half(DNLB_VIEW_RECT, (uint16_t)(FULL_X - margin));
+    psx_mod_write_half(DNLB_VIEW_RECT + 4u, (uint16_t)(FULL_WIDTH + 2 * margin));
+    s_widened = 1;
+    ++s_pictures_widened;
+
+    /* The wider view costs the game more CPU time: without help it updates less often.
+     * When Smooth Motion holds the gate open, it is not ours to close. */
+    if (psx_mod_guest_cycle_scale() <= 1u) {
+        psx_mod_set_guest_cycle_scale_gate(1);
+        s_gate_ours = 1;
+        ++s_gate_opened;
+    }
+}
+
+/* The level 1 opening skips Draw and the routine after the world, but still calls Flip. */
+static void cleanup_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    if (!s_active) return;
+    if (!in_wide_scene()) s_wide_scene = 0;
+    /* With the menu code loaded, the rectangle's address holds something else. */
+    if (s_widened && game_loaded()) {
+        psx_mod_write_half(DNLB_VIEW_RECT, (uint16_t)FULL_X);
+        psx_mod_write_half(DNLB_VIEW_RECT + 4u, (uint16_t)FULL_WIDTH);
+        if (address == DNLB_FLIP) ++s_put_back_at_flip;
+        else ++s_put_back_after_world;
+    }
+    s_widened = 0;
+    close_our_gate();
+}
+
+static void forget_picture(void)
+{
+    s_wide_scene = 0;
+    s_widened = 0;
+    s_gate_ours = 0;
+}
+
+/* The saved gate can be open even when the new session uses 4:3. */
+static void after_load(void)
+{
+    forget_picture();
+    psx_mod_set_guest_cycle_scale_gate(0);
+}
+
+/* A plan that omits this plugin never calls activate. Reset host state only. */
+static void session_reset(void)
+{
+    forget_picture();
+    s_active = 0;
+    s_debug_margin = 0;
+}
+
+static void activate(void)
+{
+    session_reset();
+    s_active = psx_mod_apply_widescreen_options("DNLB_WIDESCREEN", "DNLB_SIDE_FILL", NULL, NULL);
+    if (s_active) psx_mod_set_world_scene_predicate(in_wide_scene);
+}
+
+static int debug_command(const char* args, char* reply, int capacity)
+{
+    if (args && strcmp(args, "clear") == 0) {
+        s_pictures_widened = 0;
+        s_put_back_after_world = 0;
+        s_put_back_at_flip = 0;
+        s_gate_opened = 0;
+    }
+    if (!reply || capacity <= 0) return 0;
+    const int used = snprintf(reply, (size_t)capacity,
+        "{\"margin\":%d,\"scene\":%d,\"widened\":%llu,\"put_back_after_world\":%llu,\"put_back_at_flip\":%llu,"
+        "\"gate_opened\":%llu,\"last_rectangle\":[%d,%d,%d,%d]}",
+        (int)s_debug_margin, (int)s_wide_scene, (unsigned long long)s_pictures_widened,
+        (unsigned long long)s_put_back_after_world, (unsigned long long)s_put_back_at_flip,
+        (unsigned long long)s_gate_opened, (int)s_last_rectangle[0], (int)s_last_rectangle[1],
+        (int)s_last_rectangle[2], (int)s_last_rectangle[3]);
+    if (used >= 0 && used < capacity) return used;
+    /* Half a JSON object is of no use: reply with an empty one, or with nothing. */
+    return snprintf(reply, (size_t)capacity, "%s", capacity > 2 ? "{}" : "");
+}
+
+PSX_MOD_CONSTRUCTOR(dnlb_register_widescreen) {
+    (void)psx_mod_register_command("dnlb_widescreen", debug_command);
+    (void)psx_mod_register_session_reset_plugin(DNLB_PLUGIN_ID, session_reset);
+    (void)psx_mod_register_activation_plugin(DNLB_PLUGIN_ID, activate);
+    (void)psx_mod_register_savestate_plugin(DNLB_PLUGIN_ID, after_load);
+    /* The runtime accepts one hook per address per plugin id. Smooth Motion has its own id. */
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_WORLD_RENDERER, world_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_AFTER_WORLD, cleanup_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, cleanup_entry);
+}

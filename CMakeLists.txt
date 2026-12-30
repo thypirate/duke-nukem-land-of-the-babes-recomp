@@ -63,8 +63,8 @@ psxrecomp_add_game_runtime(psx-runtime
     GEN_FULL_GLOB "generated/SLUS_010.02_full_*.c"
     # The code overlays (ZOVR/*.OVR), compiled ahead of time from aot/overlays.json by generate. Local only as well.
     GAME_OVERLAY_STATIC_C "${CMAKE_CURRENT_SOURCE_DIR}/generated/overlays_static.c"
-    # Smooth Motion plugin. Its hook addresses are in game.toml, its option in mods/preloaded/packages.
-    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c"
+    # Smooth Motion and widescreen plugins. Hook addresses are in game.toml, options in mods/preloaded/packages.
+    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c"
 )
 
 # Stage runtime configs next to the exe for direct build/ launches. Only copy

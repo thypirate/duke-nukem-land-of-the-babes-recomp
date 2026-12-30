@@ -6,7 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
-Noncommercial 1.0.0). The project is young. Its first feature is Smooth Motion. Its goals, in order:
+Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion and
+widescreen. Its goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -32,7 +33,7 @@ On 29 December 2026: the first Windows build works.
   Base).
 - Not tested yet: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
   Linux and macOS.
-- The picture is 4:3. Smooth Motion is on by default. There is no build kit and no release.
+- Smooth Motion and widescreen (16:9) are on by default. There is no build kit and no release.
   `VERSION` is 0.1.0.
 - Cold runs on levels 1, 2 and 5 reached frame 4,200 with no interpreted calls in the overlays or the EXE function
   patched at startup. Other levels remain untested.
@@ -53,6 +54,18 @@ On 29 December 2026: the first Windows build works.
 clang -std=c11 -O1 -Wall -Wextra -Werror -Ipsxrecomp/runtime/include tests/dnlb_smooth_test.c -o build-win/dnlb_smooth_test.exe
 build-win/dnlb_smooth_test.exe
 ```
+
+## Widescreen
+
+`src/dnlb_widescreen.c` (plugin), option package `dnlb.enhancement.widescreen`: 4:3, 16:9 (default), 21:9 or fit to window.
+
+- The game leaves out everything outside its view rectangle (0x8010B558). The hook at the world renderer 0x8004BB28
+  widens it, and the first routine after the world (0x800549E0) or Flip puts it back, so the HUD keeps its place.
+- Only a full single-player view is widened, with its pause page. Split screens, menus and movies stay 4:3.
+- The wide view costs the game more CPU time, so the plugin opens the `guest_cycle_scale` gate for the world draw. When
+  Smooth Motion already holds the gate open, it stays open.
+- An option change needs a restart of the game.
+- Test without the disc: the two commands above with `dnlb_widescreen_test`.
 
 ## Disc facts
 

@@ -28,7 +28,8 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 - **Smooth Motion**: draws one extra picture between two game updates, for up to 60 pictures a second in play. It is on
   by default; `Original` on the Mods page switches it off. Openings and menus keep their own rhythm. Heavy scenes may
   not reach full speed on every PC. Sound and real controllers are not tested with it yet.
-- The picture is 4:3.
+- **Widescreen**: shows more of the level at the sides, 16:9 by default, up to 21:9; `4:3 (original)` on the Mods page
+  switches it off. Menus, movies and split screen stay 4:3.
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.
@@ -36,7 +37,7 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 
 # What is planned
 
-Stable and complete first. Then widescreen and other options, each with a switch back to the original look.
+Stable and complete first. Then more options, each with a switch back to the original look.
 The game keeps its original feel. No AI art, no new effects, no new models, no official art and no online play.
 
 # Build from source
