@@ -31,6 +31,9 @@ static int g_checks;
 static int g_mesh_reads;
 static int g_near_clip;
 static int g_near_clip_calls;
+static int g_erased;            /* calls that take a mark off */
+static uint32_t g_erased_sum;   /* of their addresses */
+static uint32_t g_erased_last;
 static int g_transport;
 static int g_attach_calls;
 static int g_attach_refusals;
@@ -108,6 +111,13 @@ void psx_mod_set_near_clip(int enabled)
 void pgxp_set_manual_transport(int enabled)
 {
     g_transport = enabled;
+}
+
+void pgxp_invalidate_word(uint32_t address)
+{
+    ++g_erased;
+    g_erased_sum += address;
+    g_erased_last = address;
 }
 
 int psx_mod_pgxp_attach_projection(uint32_t address, uint32_t word, float x, float y, float z, float near_z)
@@ -504,6 +514,73 @@ static void test_forgets(void)
     expect_no_link("a reset forgets it");
 }
 
+static int link_wall_at(uint32_t packet)
+{
+    const int drawn = test_triangle();
+    fill_packet(0x28u);
+    g_cpu.gpr[2] = packet;
+    g_link(&g_cpu, LINK_ENTRY);
+    return drawn;
+}
+
+static void expect_flip(int count, uint32_t last, const char* name)
+{
+    g_erased = 0;
+    dnlb_near_clip_flip();
+    CHECK(g_erased == count && (count == 0 || g_erased_last == last), name);
+}
+
+/* A mark must be gone before the game builds in the same buffer again, two pictures later. */
+static void test_marks(void)
+{
+    const uint32_t a = RAM(PACKET), b = a + 0x100u, c = a + 0x200u;
+    start();
+    set_corners(k_wall, NULL, k_wall_state);
+    CHECK(link_wall_at(a) == 1, "first picture");
+    expect_flip(0, 0u, "the picture that is about to be shown keeps its marks");
+    CHECK(link_wall_at(b) == 1, "second picture");
+    expect_flip(1, a + 4u, "the first picture's mark goes at the next Flip");
+    CHECK(link_wall_at(c) == 1 && link_wall_at(a) == 1, "third picture, one address again");
+    expect_flip(1, b + 4u, "then the second picture's mark, not the new ones");
+    g_erased_sum = 0;
+    expect_flip(2, c + 4u, "then both marks of the third picture");
+    CHECK(g_erased_sum == a + 4u + c + 4u, "each of them once");
+    expect_flip(0, 0u, "nothing is left");
+    expect_flip(0, 0u, "nor in the other list");
+
+    CHECK(g_command("0", NULL, 0) == 0 && test_triangle() == 0, "filling off");
+    expect_flip(0, 0u, "off: nothing to take off");
+    CHECK(g_command("1", NULL, 0) == 0, "filling on");
+
+    static const char* const names[3] = {"a load forgets the marks", "a reset forgets the marks",
+                                         "an activation forgets the marks"};
+    for (int i = 0; i < 3; ++i) {
+        start();
+        set_corners(k_wall, NULL, k_wall_state);
+        (void)link_wall_at(a);
+        dnlb_near_clip_flip();
+        (void)link_wall_at(b);
+        if (i == 0) dnlb_near_clip_after_load();
+        else if (i == 1) dnlb_near_clip_reset();
+        else dnlb_near_clip_activate(1);
+        expect_flip(0, 0u, names[i]);
+        expect_flip(0, 0u, names[i]);
+    }
+}
+
+/* No wall is drawn whose mark could not be taken off again. */
+static void test_many_marks(void)
+{
+    start();
+    set_corners(k_wall, NULL, k_wall_state);
+    int drawn = 0;
+    while (drawn < 1000 && link_wall_at(RAM(PACKET) + 0x28u * (unsigned)drawn)) ++drawn;
+    CHECK(drawn == 256 && g_require_calls == 256, "256 walls in one picture, the next one stays with the game");
+    dnlb_near_clip_flip();
+    CHECK(link_wall_at(RAM(PACKET)) == 1, "the next picture fills again");
+    expect_flip(256, RAM(PACKET) + 4u, "all 256 marks go");
+}
+
 static int reply_has(const char* args, const char* text)
 {
     char reply[512];
@@ -583,6 +660,8 @@ int main(void)
     test_degenerate();
     test_link();
     test_forgets();
+    test_marks();
+    test_many_marks();
     test_switches();
     test_reply();
     if (g_failures) {
