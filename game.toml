@@ -63,6 +63,9 @@ guest_cycle_scale_batch = true
 [video]
 renderer = "opengl"
 aspect_ratio = "4:3"
+# The movies and logos fill their last 8 columns with picture. The runtime blanks them by default (a guard for other
+# games' movies), which leaves a black strip at the right edge.
+depth24_trailing_margin = 0
 # Steady geometry (PGXP) needs the PGXP build flavour (CMakeLists.txt) and stays off until a mod switches it on.
 pgxp_mod_only = true
 pgxp_depth_buffer = false

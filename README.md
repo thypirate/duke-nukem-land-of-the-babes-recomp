@@ -29,8 +29,9 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
   by default; `Original` on the Mods page switches it off. Openings and menus keep their own rhythm. Heavy scenes may
   not reach full speed on every PC. Sound and real controllers are not tested with it yet.
 - **Widescreen**: shows more of the level at the sides, 16:9 by default, up to 21:9; `4:3 (original)` on the Mods page
-  switches it off. Menus, movies and split screen stay 4:3. In a wide view it also draws the walls beside the camera
-  that the original leaves out. This needs the OpenGL renderer; `Fill gaps beside the camera` switches it off.
+  switches it off. Menus and split screen stay 4:3. Story movies are enlarged to the full height of the screen without
+  cutting anything off; `Movies in widescreen` switches that off. In a wide view the walls beside the camera that the
+  original leaves out are drawn too; `Fill gaps beside the camera` switches that off. Both need the OpenGL renderer.
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.

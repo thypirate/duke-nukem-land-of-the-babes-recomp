@@ -146,7 +146,7 @@ static void session_reset(void)
 static void activate(void)
 {
     session_reset();
-    s_active = psx_mod_apply_widescreen_options("DNLB_WIDESCREEN", "DNLB_SIDE_FILL", NULL, NULL);
+    s_active = psx_mod_apply_widescreen_options("DNLB_WIDESCREEN", "DNLB_SIDE_FILL", "DNLB_MOVIE_FIT", NULL);
     const int fill_gaps = psx_mod_option_bool(
         psx_mod_option_is("fill_gaps", "false") == 0, "DNLB_NEAR_CLIP");
     dnlb_near_clip_activate(s_active && fill_gaps);
