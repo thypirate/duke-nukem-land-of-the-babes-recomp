@@ -64,7 +64,7 @@ psxrecomp_add_game_runtime(psx-runtime
     # The code overlays (ZOVR/*.OVR), compiled ahead of time from aot/overlays.json by generate. Local only as well.
     GAME_OVERLAY_STATIC_C "${CMAKE_CURRENT_SOURCE_DIR}/generated/overlays_static.c"
     # Smooth Motion, widescreen and Steady Geometry plugins; the near clip belongs to widescreen. Hook addresses are in game.toml, options in mods/preloaded/packages.
-    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_near_clip.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_full_models.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_game_menu.c"
+    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_near_clip.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_full_models.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_response.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_game_menu.c"
 )
 
 # Stage runtime configs next to the exe for direct build/ launches. Only copy
