@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
-Noncommercial 1.0.0). The project is young and has no features yet. Its goals, in order:
+Noncommercial 1.0.0). The project is young. Its first feature is Smooth Motion. Its goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -32,10 +32,27 @@ On 29 December 2026: the first Windows build works.
   Base).
 - Not tested yet: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
   Linux and macOS.
-- The build uses 4:3 and the original frame rate. There is no build kit and no release.
+- The picture is 4:3. Smooth Motion is on by default. There is no build kit and no release.
   `VERSION` is 0.1.0.
 - Cold runs on levels 1, 2 and 5 reached frame 4,200 with no interpreted calls in the overlays or the EXE function
   patched at startup. Other levels remain untested.
+
+## Smooth Motion
+
+`src/dnlb_smooth.c` (plugin), `src/dnlb_blend.h` (calculations), option package `dnlb.enhancement.smooth-motion`.
+
+- The game runs its logic once per update and then calls Draw 0x800CAC94. The hook there first makes one extra picture,
+  with cameras, players and objects halfway between this update and the last one, and puts the game state back.
+- Each picture then takes one field instead of two. That needs `[timing] guest_cycle_scale`, which the plugin opens only
+  outside Flip.
+- No extra picture on pages, right after a load, or in scenes that flip without calling Draw (the opening of level 1).
+- A change of `mod_function_entry_funcs` in `game.toml` needs `generate` and a rebuild.
+- Test without the disc, in the project folder:
+
+```bash
+clang -std=c11 -O1 -Wall -Wextra -Werror -Ipsxrecomp/runtime/include tests/dnlb_smooth_test.c -o build-win/dnlb_smooth_test.exe
+build-win/dnlb_smooth_test.exe
+```
 
 ## Disc facts
 
@@ -133,7 +150,8 @@ The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
 - `tools/sync_symbols.py`: syncs `symbols.toml` into `psx_symbols.h`.
 - `generated/` (gitignored): recompiled game C, produced locally from the player's own disc. Never committed,
   never hand-edited.
-- `mods/preloaded/`: option packages for the launcher's Mods page (none yet).
+- `mods/preloaded/`: option packages for the launcher's Mods page.
+- `src/`: the plugins of this port. `tests/`: tests that need no disc.
 - `assets/`: the app icon. `packaging/`, `scripts/`: packaging and project scripts.
 - `psxrecomp/`: the framework (submodule: `thypirate/psxrecomp`, branch `main`).
 - `recomp-ui/`: the launcher (submodule: `thypirate/recomp-ui`, branch `master`).
@@ -141,7 +159,7 @@ The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
 - `LICENSE`: MIT for this port's own code. `LICENSE-PolyForm.md`: the files from the PSXRecomp project template,
   under the PolyForm Noncommercial License 1.0.0.
 - `scratchpad.md`, `plan.md` (local, gitignored): running notes and next steps.
-- There is no `src/`, `docs/` or `CHANGELOG.md` yet.
+- There is no `docs/` or `CHANGELOG.md` yet.
 
 ## Rules
 

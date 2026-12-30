@@ -33,11 +33,27 @@ known_crc32 = [
 seeds = "seeds/ghidra_funcs.txt"
 out_dir = "generated"
 strict = true
+# Smooth Motion (src/dnlb_smooth.c): functions of the game that the plugin follows. Regenerate after a change here.
+mod_function_entry_funcs = [
+  "0x800CAC94", # Draw
+  "0x80053BC4", # Flip: waits for fields and shows the picture
+  "0x80055564", # first call after the real flip
+  "0x8005A124", # VSync
+  "0x80057898", # sound start
+  "0x80057ED0", # sound setup
+  "0x80028CCC", # match clock and score texts
+]
 
 [runtime]
 window_title = "Duke Nukem Land of the Babes Recompiled"
 memcard_dir = "saves"
 overlay_cache = true
+
+# CPU speed-up for Smooth Motion. Gated: only the plugin opens it, and "Original" never does.
+[timing]
+guest_cycle_scale = 8
+guest_cycle_scale_gated = true
+guest_cycle_scale_batch = true
 
 [video]
 renderer = "opengl"

@@ -1,0 +1,610 @@
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cpu_state.h"
+#include "mod_plugins.h"
+#include "dnlb_blend.h"
+
+#define DNLB_PLUGIN_ID "dnlb.smooth"
+#define DNLB_RAM_BYTES 0x200000u
+
+/* Some scenes flip without calling Draw. */
+static const uint32_t DNLB_DRAW = 0x800CAC94u;
+/* closes the open drawing layer before the flip. */
+static const uint32_t DNLB_PRE_FLIP = 0x80053A94u;
+/* waits for fields and presents a picture. */
+static const uint32_t DNLB_FLIP = 0x80053BC4u;
+/* code immediately after the real flip. */
+static const uint32_t DNLB_AFTER_FLIP = 0x80055564u;
+/* VSync(n). -1 returns the field count, 0 waits for the next field. */
+static const uint32_t DNLB_VSYNC = 0x8005A124u;
+/* return address of the one VSync call in Flip that waits for the second field. */
+static const uint32_t DNLB_FLIP_WAIT_RETURN = 0x80053C98u;
+/* return address of a VSync(-1) call in Flip, used for our own query. */
+static const uint32_t DNLB_FIELD_QUERY_RETURN = 0x80053C4Cu;
+/* 0x80057898 and 0x80057ED0: sound start/setup calls skipped for extra draws. */
+static const uint32_t DNLB_SOUND_START = 0x80057898u;
+static const uint32_t DNLB_SOUND_SETUP = 0x80057ED0u;
+/* match clock, countdown and score text routine. */
+static const uint32_t DNLB_TEXT = 0x80028CCCu;
+/* selects the text layer. It is called with argument 5. */
+static const uint32_t DNLB_TEXT_LAYER = 0x80053B38u;
+/* selects the normal drawing layer at the main-loop top. */
+static const uint32_t DNLB_DRAW_LAYER = 0x80053D84u;
+
+/* Logic uses five units per field between real flips, capped at eight fields. */
+static const uint32_t DNLB_TIME_STEP = 0x80072988u;
+/* ring position, a 16-bit value from 0 through 31. */
+static const uint32_t DNLB_RING_POSITION = 0x80072986u;
+/* field count at the last flip, real or extra. */
+static const uint32_t DNLB_LAST_FLIP_FIELD = 0x800729A4u;
+/* 32-entry ring of 32-bit time steps. */
+static const uint32_t DNLB_TIME_RING = 0x8010B560u;
+/* seconds in 4096ths derived from the time step. */
+static const uint32_t DNLB_SECONDS_X4096 = 0x8010B4E0u;
+/* milliseconds derived from the time step. */
+static const uint32_t DNLB_MILLISECONDS = 0x8010B4F0u;
+
+/* Camera and player records. */
+static const uint32_t DNLB_FOLLOW_CAMERA = 0x8010A6B8u;
+static const uint32_t DNLB_SCRIPT_CAMERA = 0x8010A818u;
+static const uint32_t DNLB_PLAYER = 0x800E9D00u;
+static const uint32_t DNLB_PLAYER_STRIDE = 0x96Cu;
+static const uint32_t DNLB_CAMERA_STRIDE = 0xB0u;
+static const uint32_t DNLB_PLAYER_COUNT = 0x800E7490u;
+static const uint32_t DNLB_CAMERA_MODE_BIT = 0x240u;
+
+/* Level data and objects run from the word at 0x80108F1C up to here; the stack is above. */
+static const uint32_t DNLB_LEVEL_DATA_END = 0x801FF000u;
+
+/* Object list heads and level data pointer. */
+static const uint32_t DNLB_OBJECT_LIST_1 = 0x800702C4u;
+static const uint32_t DNLB_OBJECT_LIST_2 = 0x800702C8u;
+static const uint32_t DNLB_LEVEL_DATA_START_WORD = 0x80108F1Cu;
+static const uint32_t DNLB_RANDOM_STATE = 0x80115DB8u;
+
+/* Both page halfwords must be zero for play. */
+static const uint32_t DNLB_PAGE_1 = 0x800E8202u;
+static const uint32_t DNLB_PAGE_2 = 0x800EEA4Eu;
+/* A level change invalidates the previous picture. */
+static const uint32_t DNLB_LEVEL_NUMBER = 0x8006E1A4u;
+
+/* Named jump limits: 1500 units for every camera, player and object axis. */
+static const uint32_t DNLB_CAMERA_JUMP_LIMIT = 1500u;
+static const uint32_t DNLB_OBJECT_JUMP_LIMIT = 1500u;
+
+uint8_t* memory_get_ram_ptr(void);
+
+static uint8_t* s_prev;
+static uint8_t* s_cur;
+static atomic_int s_on;
+static atomic_int s_request = -1;
+static int s_pending_flip;
+static int s_fast;      /* the CPU gate and the GPU scale are ours */
+static int s_have_prev; /* s_prev holds the update before this one: extra pictures run */
+static int s_nested;    /* an extra picture is being made */
+static int s_drawn;     /* Draw ran since the last real flip */
+static int s_two_flips; /* this update has an extra picture, so each of its flips may go after one field */
+static uint32_t s_previous_level;
+static uint32_t s_previous_player_count;
+static uint32_t s_last_real_field;
+static _Atomic uint64_t s_updates;
+static _Atomic uint64_t s_extra_pictures;
+static _Atomic uint64_t s_jumps;
+static _Atomic uint64_t s_blended_objects;
+static _Atomic uint64_t s_real_fields[10];
+static _Atomic uint64_t s_extra_fields[10];
+
+struct DNLBText {
+    uint32_t args[4];
+    uint32_t stack_args[3];
+};
+static struct DNLBText s_texts[8];
+static uint32_t s_text_count;
+
+static uint32_t ram_read_word(const uint8_t* memory, uint32_t address)
+{
+    uint32_t value;
+    memcpy(&value, memory + (address & 0x1FFFFFu), sizeof value);
+    return value;
+}
+
+static uint16_t ram_read_half(const uint8_t* memory, uint32_t address)
+{
+    uint16_t value;
+    memcpy(&value, memory + (address & 0x1FFFFFu), sizeof value);
+    return value;
+}
+
+static uint32_t last_flip_field(void)
+{
+    return ram_read_word(memory_get_ram_ptr(), DNLB_LAST_FLIP_FIELD);
+}
+
+static int game_loaded(void)
+{
+    return ram_read_word(memory_get_ram_ptr(), DNLB_DRAW) == 0x27BDFFB8u;
+}
+
+/* Play, and not a page (pause, map, end of level). Nothing moves on a page. */
+static int in_play(void)
+{
+    const uint8_t* memory = memory_get_ram_ptr();
+    const uint32_t count = ram_read_word(memory, DNLB_PLAYER_COUNT);
+    const uint32_t level_start = ram_read_word(memory, DNLB_LEVEL_DATA_START_WORD);
+    return ram_read_half(memory, DNLB_PAGE_1) == 0 && ram_read_half(memory, DNLB_PAGE_2) == 0 &&
+           (count == 1u || count == 2u) &&
+           (level_start & 3u) == 0 && level_start >= 0x80110000u && level_start <= 0x801F0000u;
+}
+
+static int far_position(const uint8_t* previous, const uint8_t* current,
+                        uint32_t address, uint32_t limit)
+{
+    for (uint32_t i = 0; i < 3u; ++i) {
+        if (dnlb_far_axis(ram_read_word(previous, address + i * 4u),
+                          ram_read_word(current, address + i * 4u), limit)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void write_half(uint32_t address, uint16_t value)
+{
+    psx_mod_write_half(0x80000000u | address, value);
+}
+
+static void write_word(uint32_t address, uint32_t value)
+{
+    psx_mod_write_word(0x80000000u | address, value);
+}
+
+static void blend_matrix(uint32_t address)
+{
+    for (uint32_t i = 0; i < 9u; ++i) {
+        write_half(address + i * 2u,
+                   dnlb_halfmatrix(ram_read_half(s_prev, address + i * 2u),
+                                   ram_read_half(s_cur, address + i * 2u)));
+    }
+}
+
+static void blend_position(uint32_t address)
+{
+    for (uint32_t at = address; at < address + 12u; at += 4u) {
+        write_word(at, dnlb_halfword(ram_read_word(s_prev, at), ram_read_word(s_cur, at)));
+    }
+}
+
+static int valid_node(uint32_t node)
+{
+    return (node >> 24) == 0x80u && !(node & 3u) && (node & 0x1FFFFFu) <= DNLB_RAM_BYTES - 12u;
+}
+
+static int object_was_in_previous_list(const uint8_t* previous,
+                                       uint32_t list_address, uint32_t object)
+{
+    uint32_t node = ram_read_word(previous, list_address);
+    for (uint32_t visited = 0; visited < 256u; ++visited) {
+        if (!valid_node(node)) break;
+        if ((ram_read_word(previous, node + 8u) & 0x1FFFFFu) == object) return 1;
+        node = ram_read_word(previous, node + 4u);
+    }
+    return 0;
+}
+
+static void blend_player(uint32_t player)
+{
+    uint32_t address = DNLB_PLAYER + player * DNLB_PLAYER_STRIDE;
+    const uint32_t position = address + 4u;
+    if (far_position(s_prev, s_cur, position, DNLB_OBJECT_JUMP_LIMIT)) {
+        ++s_jumps;
+        return;
+    }
+    blend_position(position);
+
+    for (uint32_t joint = 0; joint < 19u; ++joint) {
+        const uint32_t joint_address = address + 0x480u + joint * 0x20u;
+        if (!far_position(s_prev, s_cur, joint_address + 0x14u,
+                          DNLB_OBJECT_JUMP_LIMIT)) {
+            blend_matrix(joint_address);
+            blend_position(joint_address + 0x14u);
+        } else {
+            ++s_jumps;
+        }
+    }
+}
+
+static int blend_cameras(uint32_t player_count)
+{
+    int cut = 0;
+    for (uint32_t player = 0; player < player_count; ++player) {
+        const uint32_t player_address = DNLB_PLAYER + player * DNLB_PLAYER_STRIDE;
+        const uint32_t mode_previous = ram_read_word(s_prev, player_address + DNLB_CAMERA_MODE_BIT);
+        const uint32_t mode_current = ram_read_word(s_cur, player_address + DNLB_CAMERA_MODE_BIT);
+        if ((mode_previous ^ mode_current) & 0x20000000u) {
+            ++s_jumps;
+            cut = 1;
+            continue;
+        }
+
+        const uint32_t base = (mode_current & 0x20000000u) ? DNLB_SCRIPT_CAMERA : DNLB_FOLLOW_CAMERA;
+        const uint32_t camera = base + player * DNLB_CAMERA_STRIDE;
+        /* Draw copies the eye to +0x14 and +0x34. */
+        if (far_position(s_prev, s_cur, camera + 0x64u, DNLB_CAMERA_JUMP_LIMIT)) {
+            ++s_jumps;
+            cut = 1;
+            continue;
+        }
+        blend_matrix(camera);
+        blend_matrix(camera + 0x20u);
+        blend_position(camera + 0x64u);
+    }
+    return cut;
+}
+
+static void blend_objects(void)
+{
+    const uint32_t lists[2] = {DNLB_OBJECT_LIST_1, DNLB_OBJECT_LIST_2};
+    /* Only objects in the put-back range: a blend elsewhere would stay in the game. */
+    const uint32_t first = ram_read_word(s_cur, DNLB_LEVEL_DATA_START_WORD) & 0x1FFFFFu;
+    const uint32_t last = (DNLB_LEVEL_DATA_END & 0x1FFFFFu) - 0x30u;
+    for (uint32_t list_index = 0; list_index < 2u; ++list_index) {
+        uint32_t node = ram_read_word(s_cur, lists[list_index]);
+        for (uint32_t visited = 0; visited < 256u; ++visited) {
+            if (!valid_node(node)) break;
+            const uint32_t object = ram_read_word(s_cur, node + 8u) & 0x1FFFFFu;
+            node = ram_read_word(s_cur, node + 4u);
+            if (object < first || object > last || (object & 3u) != 0u ||
+                ram_read_word(s_cur, object + 0x2Cu) !=
+                    ram_read_word(s_prev, object + 0x2Cu)) {
+                continue;
+            }
+            if (!object_was_in_previous_list(s_prev, lists[list_index], object)) continue;
+            if (far_position(s_prev, s_cur, object + 4u, DNLB_OBJECT_JUMP_LIMIT)) {
+                ++s_jumps;
+                continue;
+            }
+            ++s_blended_objects;
+            blend_position(object + 4u);
+            for (uint32_t i = 0; i < 4u; ++i) {
+                const uint32_t at = object + 0x1Cu + i * 2u;
+                write_half(at, dnlb_halfangle(ram_read_half(s_prev, at),
+                                              ram_read_half(s_cur, at)));
+            }
+        }
+    }
+}
+
+static void put_back(uint32_t begin, uint32_t end)
+{
+    const uint8_t* memory = memory_get_ram_ptr();
+    for (uint32_t address = begin; address < end; address += 4u) {
+        const uint32_t value = ram_read_word(s_cur, address);
+        if (ram_read_word(memory, address) != value) write_word(address, value);
+    }
+}
+
+/* Draw steps timers, marks rooms and uses random numbers. This also undoes the blend. Outside these ranges lie the
+ * drawing buffer, the stack and data that interrupts write. */
+static void put_back_draw_changes(void)
+{
+    put_back(0x8006F7A4u, 0x8006F7A8u);
+    put_back(0x80070564u, 0x80070568u);
+    put_back(DNLB_PLAYER_COUNT, 0x80104E08u);  /* game variables, players, HUD, level code data */
+    put_back(DNLB_FOLLOW_CAMERA, 0x8010AE18u); /* cameras */
+    put_back(DNLB_RANDOM_STATE, DNLB_RANDOM_STATE + 4u);
+    put_back(ram_read_word(s_cur, DNLB_LEVEL_DATA_START_WORD), DNLB_LEVEL_DATA_END);
+}
+
+/* The extra flip counts as a flip for the game: take its time step out again. */
+static void put_back_time(void)
+{
+    put_back(DNLB_TIME_RING, DNLB_TIME_RING + 32u * 4u);
+    write_half(DNLB_RING_POSITION, ram_read_half(s_cur, DNLB_RING_POSITION));
+    put_back(DNLB_TIME_STEP, DNLB_TIME_STEP + 4u);
+    put_back(DNLB_SECONDS_X4096, DNLB_SECONDS_X4096 + 4u);
+    put_back(DNLB_MILLISECONDS, DNLB_MILLISECONDS + 4u);
+}
+
+static void record_fields(_Atomic uint64_t buckets[10], uint32_t fields)
+{
+    buckets[fields < 9u ? fields : 9u]++;
+}
+
+static void repeat_texts(struct CPUState* cpu)
+{
+    psx_mod_call_guest(cpu, DNLB_TEXT_LAYER, 0x800A678Cu, 5u, 0u, 0u, 0u);
+    for (uint32_t i = 0; i < s_text_count; ++i) {
+        for (uint32_t k = 0; k < 3u; ++k) {
+            psx_mod_write_word(cpu->gpr[29] + 16u + k * 4u, s_texts[i].stack_args[k]);
+        }
+        psx_mod_call_guest(cpu, DNLB_TEXT, 0x800A6A80u,
+                           s_texts[i].args[0], s_texts[i].args[1],
+                           s_texts[i].args[2], s_texts[i].args[3]);
+    }
+}
+
+/* Two pictures in two fields need more CPU and GPU time than the console had. */
+static void run_fast(void)
+{
+    psx_mod_set_guest_cycle_scale_gate(1);
+    psx_mod_set_gpu_time_scale(64u);
+    s_fast = 1;
+}
+
+/* Back to the game's own rhythm. The next update has no older state to blend with. */
+static void stop(void)
+{
+    if (s_fast) {
+        psx_mod_set_guest_cycle_scale_gate(0);
+        psx_mod_set_gpu_time_scale(1u);
+        s_fast = 0;
+    }
+    s_drawn = 0;
+    s_have_prev = 0;
+    s_two_flips = 0;
+    s_text_count = 0;
+}
+
+static void switch_on(int on)
+{
+    s_on = on && s_prev && s_cur;
+    if (!s_on) stop();
+}
+
+static void apply_option(void)
+{
+    s_request = -1;
+    switch_on(psx_mod_option_bool(!psx_mod_option_is("frame_rate", "original"), "DNLB_60FPS"));
+}
+
+static void reset_state(void)
+{
+    stop();
+    s_pending_flip = 0;
+    s_nested = 0;
+    s_last_real_field = last_flip_field();
+}
+
+static void activate(void)
+{
+    if (!s_prev) s_prev = (uint8_t*)malloc(DNLB_RAM_BYTES);
+    if (!s_cur) s_cur = (uint8_t*)malloc(DNLB_RAM_BYTES);
+    reset_state();
+    apply_option();
+}
+
+static int option_changed(const char* option_id, const char* value)
+{
+    (void)option_id;
+    (void)value;
+    apply_option();
+    return 1;
+}
+
+static int debug_command(const char* args, char* reply, int capacity)
+{
+    /* The debug server may request a stop. Only the emulation thread owns the gate. */
+    if (args && strcmp(args, "on") == 0) {
+        s_request = 1;
+    } else if (args && strcmp(args, "off") == 0) {
+        s_request = 0;
+    } else if (args && strcmp(args, "clear") == 0) {
+        s_updates = s_extra_pictures = s_jumps = s_blended_objects = 0u;
+        for (int i = 0; i < 10; ++i) {
+            s_real_fields[i] = 0;
+            s_extra_fields[i] = 0;
+        }
+    }
+
+    if (!reply || capacity <= 0) return 0;
+    const int request = s_request;
+    int used = snprintf(reply, (size_t)capacity,
+        "{\"on\":%d,\"updates\":%llu,\"extra_pictures\":%llu,"
+        "\"jumps\":%llu,\"blended_objects\":%llu,"
+        "\"real_fields\":[",
+        request < 0 ? s_on : request, (unsigned long long)s_updates, (unsigned long long)s_extra_pictures,
+        (unsigned long long)s_jumps, (unsigned long long)s_blended_objects);
+    for (int group = 0; group < 2; ++group) {
+        for (int i = 0; i <= 10; ++i) {
+            if (used < 0) return 0;
+            if (used >= capacity) return capacity - 1;
+            const size_t left = (size_t)(capacity - used);
+            int n;
+            if (i == 10) {
+                n = snprintf(reply + used, left, "%s", group ? "]}" : "],\"extra_fields\":[");
+            } else {
+                const uint64_t value = group ? s_extra_fields[i] : s_real_fields[i];
+                n = snprintf(reply + used, left, "%s%llu", i ? "," : "", (unsigned long long)value);
+            }
+            if (n < 0) return used;
+            used += n;
+        }
+    }
+    return used < capacity ? used : capacity - 1;
+}
+
+static void make_extra_picture(struct CPUState* cpu, uint32_t player_count)
+{
+    s_nested = 1;
+    s_two_flips = 1;
+    /* Both views share one set of players and objects in Draw. */
+    if (!blend_cameras(player_count)) {
+        for (uint32_t player = 0; player < player_count; ++player) blend_player(player);
+        blend_objects();
+    }
+
+    /* No time passes in the extra picture, so animations inside the drawing code stand still. */
+    write_word(DNLB_TIME_STEP, 0u);
+    write_word(DNLB_SECONDS_X4096, 0u);
+    write_word(DNLB_MILLISECONDS, 0u);
+    psx_mod_call_guest(cpu, DNLB_DRAW, 0x800A677Cu, 0u, 0u, 0u, 0u);
+    put_back_draw_changes();
+
+    repeat_texts(cpu);
+    psx_mod_call_guest(cpu, DNLB_PRE_FLIP, 0x800A6BF0u, 0u, 0u, 0u, 0u);
+    psx_mod_call_guest(cpu, DNLB_FLIP, 0x800A6BF8u, 1u, 0u, 0u, 0u);
+    if (!s_nested) return; /* A restore replaced RAM while Flip waited. */
+    record_fields(s_extra_fields, last_flip_field() - s_last_real_field);
+    put_back_time();
+    /* Flip closed the gate. Reopen it for the game's Draw unless the option changed. */
+    if (s_have_prev) run_fast();
+    s_nested = 0;
+    ++s_extra_pictures;
+
+    /* The game's own Draw expects the layer that the loop selects at its top. */
+    psx_mod_call_guest(cpu, DNLB_DRAW_LAYER, 0x800A64D4u, 2u, 0u, 0u, 0u);
+}
+
+/* The logic of this update is done and nothing is drawn yet. */
+static void draw_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)address;
+    if (s_nested || !game_loaded()) return;
+    if (s_pending_flip) {
+        /* A missing after-flip hook leaves no reliable interval for the next pair. */
+        reset_state();
+    }
+    const int request = atomic_exchange(&s_request, -1);
+    if (request >= 0) switch_on(request);
+    ++s_updates;
+    s_drawn = 1;
+    if (!s_on || !in_play()) {
+        stop();
+        return;
+    }
+
+    memcpy(s_cur, memory_get_ram_ptr(), DNLB_RAM_BYTES);
+    const uint32_t count = ram_read_word(s_cur, DNLB_PLAYER_COUNT);
+    const uint32_t level = ram_read_word(s_cur, DNLB_LEVEL_NUMBER);
+    run_fast();
+    if (s_have_prev && s_previous_level == level && s_previous_player_count == count) {
+        make_extra_picture(cpu, count);
+        if (!s_have_prev) return;
+    }
+    s_text_count = 0;
+
+    uint8_t* const older = s_prev;
+    s_prev = s_cur;
+    s_cur = older;
+    s_have_prev = 1;
+    s_previous_level = level;
+    s_previous_player_count = count;
+}
+
+/* The library's wait loops count passes and give up too early on a faster CPU, so the flip runs at the normal speed.
+ * Scenes with their own loop (the opening of level 1) flip without Draw: they keep the game's own rhythm. */
+static void flip_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    (void)address;
+    const int drawn = s_drawn;
+    if (!s_nested) {
+        s_pending_flip = 1;
+        s_drawn = 0;
+    }
+    if (!s_have_prev) return;
+    if (!drawn || !game_loaded()) stop();
+    else psx_mod_set_guest_cycle_scale_gate(0);
+}
+
+/* After the game's own flip: the time step holds only the fields since the extra flip. */
+static void after_flip_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)cpu;
+    (void)address;
+    const uint8_t* memory = memory_get_ram_ptr();
+    if (s_nested) return;
+    const uint32_t field = last_flip_field();
+    if (!s_pending_flip) {
+        /* After a load inside Flip only this hook runs: the next interval starts here. */
+        if (!s_have_prev) s_last_real_field = field;
+        return;
+    }
+    s_pending_flip = 0;
+    uint32_t fields = field - s_last_real_field;
+    s_last_real_field = field;
+    s_two_flips = 0;
+    if (!game_loaded()) {
+        stop();
+        return;
+    }
+    record_fields(s_real_fields, fields);
+    if (!s_have_prev) return;
+    if (fields < 1u) fields = 1u;
+    if (fields > 8u) fields = 8u;
+    const uint32_t step = fields * 5u;
+    const uint32_t position = ram_read_half(memory, DNLB_RING_POSITION) & 31u;
+    write_word(DNLB_TIME_STEP, step);
+    write_word(DNLB_TIME_RING + position * 4u, step);
+    write_word(DNLB_SECONDS_X4096, (step << 12) / 300u);
+    write_word(DNLB_MILLISECONDS, (step * 13653u) >> 12);
+    run_fast(); /* The next logic step needs the gate open again. */
+}
+
+/* Flip waits for two fields. With an extra picture, both flips of the update may go after one. */
+static int vsync_filter(struct CPUState* cpu, uint32_t address)
+{
+    (void)address;
+    if (!s_two_flips || cpu->gpr[31] != DNLB_FLIP_WAIT_RETURN || !game_loaded()) return 0;
+    const uint32_t now =
+        psx_mod_call_guest(cpu, DNLB_VSYNC, DNLB_FIELD_QUERY_RETURN, 0xFFFFFFFFu, 0u, 0u, 0u);
+    if (now - last_flip_field() >= 1u) {
+        cpu->gpr[2] = now;
+        return 1;
+    }
+    cpu->gpr[4] = 0u;
+    return 0;
+}
+
+static int skip_sound(struct CPUState* cpu, uint32_t address)
+{
+    (void)address;
+    if (!s_nested) return 0;
+    cpu->gpr[2] = 0xFFFFFFFFu;
+    return 1;
+}
+
+static int text_filter(struct CPUState* cpu, uint32_t address)
+{
+    (void)address;
+    const uint32_t return_address = cpu->gpr[31];
+    if (s_nested || !s_have_prev || s_text_count >= 8u ||
+        return_address < 0x800A6950u || return_address > 0x800A6BE8u ||
+        !game_loaded()) {
+        return 0;
+    }
+    struct DNLBText* text = &s_texts[s_text_count++];
+    text->args[0] = cpu->gpr[4];
+    text->args[1] = cpu->gpr[5];
+    text->args[2] = cpu->gpr[6];
+    text->args[3] = cpu->gpr[7];
+    for (uint32_t i = 0; i < 3u; ++i) {
+        text->stack_args[i] =
+            psx_mod_read_word(cpu->gpr[29] + 16u + i * 4u);
+    }
+    return 0;
+}
+
+/* The runtime accepts only one hook per address and plugin id. */
+PSX_MOD_CONSTRUCTOR(dnlb_register_smooth) {
+    (void)psx_mod_register_command("dnlb_smooth", debug_command);
+    (void)psx_mod_register_activation_plugin(DNLB_PLUGIN_ID, activate);
+    (void)psx_mod_register_option_changed_plugin(DNLB_PLUGIN_ID, option_changed);
+    (void)psx_mod_register_savestate_plugin(DNLB_PLUGIN_ID, reset_state);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_DRAW, draw_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, flip_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_AFTER_FLIP,
+                                                 after_flip_entry);
+    (void)psx_mod_register_function_filter_plugin(DNLB_PLUGIN_ID, DNLB_VSYNC,
+                                                   vsync_filter);
+    (void)psx_mod_register_function_filter_plugin(DNLB_PLUGIN_ID, DNLB_SOUND_START,
+                                                   skip_sound);
+    (void)psx_mod_register_function_filter_plugin(DNLB_PLUGIN_ID, DNLB_SOUND_SETUP,
+                                                   skip_sound);
+    (void)psx_mod_register_function_filter_plugin(DNLB_PLUGIN_ID, DNLB_TEXT,
+                                                   text_filter);
+}

@@ -25,7 +25,10 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 - **Not tested yet**: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
   Linux and macOS.
 - **Disc**: USA (SLUS-01002), one data track and no CD audio.
-- **No features yet**: it runs like the original, at 4:3 and the original frame rate.
+- **Smooth Motion**: draws one extra picture between two game updates, for up to 60 pictures a second in play. It is on
+  by default; `Original` on the Mods page switches it off. Openings and menus keep their own rhythm. Heavy scenes may
+  not reach full speed on every PC. Sound and real controllers are not tested with it yet.
+- The picture is 4:3.
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.
@@ -33,7 +36,7 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 
 # What is planned
 
-Stable and complete first. Then 60 fps, widescreen and other options, each with a switch back to the original look.
+Stable and complete first. Then widescreen and other options, each with a switch back to the original look.
 The game keeps its original feel. No AI art, no new effects, no new models, no official art and no online play.
 
 # Build from source
