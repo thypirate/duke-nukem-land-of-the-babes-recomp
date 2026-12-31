@@ -1,0 +1,39 @@
+format_version = 5
+id = "dnlb.enhancement.select-weapon"
+version = "1.0.0"
+name = "Select Weapon"
+author = "duke-nukem-land-of-the-babes-recomp"
+description = "A short press of Select takes the next weapon."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01002"
+
+[[feature]]
+id = "select-weapon"
+name = "Select Weapon"
+description = "A short press of Select takes the next weapon. Hold Select to open the inventory."
+group = "Controls"
+default_enabled = true
+
+[[option]]
+feature = "select-weapon"
+id = "mode"
+label = "Select button"
+description = "Next weapon: press for the next weapon, hold for the inventory. Original opens the inventory at once."
+group = "Controls"
+type = "choice"
+default = "weapon"
+
+[[option.choice]]
+value = "weapon"
+label = "Next weapon (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
+
+[[plugin]]
+feature = "select-weapon"
+id = "dnlb.select"

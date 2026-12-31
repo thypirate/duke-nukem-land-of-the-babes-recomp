@@ -7,6 +7,7 @@
 #include "cpu_state.h"
 #include "mod_plugins.h"
 #include "dnlb_blend.h"
+#include "dnlb_smooth.h"
 
 #define DNLB_PLUGIN_ID "dnlb.smooth"
 #define DNLB_RAM_BYTES 0x200000u
@@ -577,6 +578,8 @@ static int debug_command(const char* args, char* reply, int capacity)
     }
     return used < capacity ? used : capacity - 1;
 }
+
+int dnlb_smooth_extra_picture(void) { return s_nested; }
 
 static void make_extra_picture(struct CPUState* cpu, uint32_t player_count)
 {

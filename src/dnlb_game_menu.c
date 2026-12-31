@@ -17,6 +17,7 @@ static const char *const k_right_stick[] = {"Original", "Camera"};
 static const char *const k_camera_speed[] = {"Slow", "Normal", "Fast"};
 static const char *const k_aim_view[] = {"Original", "Shoulder"};
 static const char *const k_response[] = {"Original", "Quick"};
+static const char *const k_select[] = {"Original", "Next weapon"};
 static const char *const k_steady_geometry[] = {"Original", "Steady"};
 static const char *const k_far_models[] = {"Original", "Full"};
 static const char *const k_frame_rate_values[] = {"original", "smooth"};
@@ -28,6 +29,7 @@ static const char *const k_stick_values[] = {"original", "on"};
 static const char *const k_speed_values[] = {"slow", "normal", "fast"};
 static const char *const k_aim_view_values[] = {"original", "shoulder"};
 static const char *const k_response_values[] = {"original", "quick"};
+static const char *const k_select_values[] = {"original", "weapon"};
 static const char *const k_geometry_values[] = {"original", "steady"};
 static const char *const k_far_model_values[] = {"original", "full"};
 
@@ -73,6 +75,10 @@ static const RecompUiPsxMenuRow k_game_rows[] = {
      .help = "Quick reacts a little sooner. Original is the PlayStation timing.",
      .choices = k_response, .choice_count = 2, .package = "dnlb.enhancement.response",
      .feature = "response", .option = "mode", .values = k_response_values},
+    {.page = "Controls", .label = "Select button",
+     .help = "Press for the next weapon, hold for the inventory. Original opens it at once.",
+     .choices = k_select, .choice_count = 2, .package = "dnlb.enhancement.select-weapon",
+     .feature = "select-weapon", .option = "mode", .values = k_select_values},
     /* Takes the place of the common PGXP row, whose key it names: here the Steady Geometry plugin does that work. */
     {.page = "Graphics", .label = "Steady Geometry", .key = "graphics.pgxp",
      .help = "Walls and characters look steadier. Textures bend less. Applies with a restart.",

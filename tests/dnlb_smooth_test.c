@@ -210,6 +210,8 @@ static uint32_t call(uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1, u
     return result;
 }
 
+int dnlb_smooth_extra_picture(void);
+
 uint32_t psx_mod_call_guest(struct CPUState* cpu, uint32_t function, uint32_t ra, uint32_t a0, uint32_t a1,
                             uint32_t a2, uint32_t a3)
 {
@@ -224,6 +226,7 @@ uint32_t psx_mod_call_guest(struct CPUState* cpu, uint32_t function, uint32_t ra
         g_restored();
     }
     if (function == 0x800CAC94u) {
+        CHECK(dnlb_smooth_extra_picture() == 1, "other plugins do not know that this picture is the extra one");
         ++g_extra;
         memcpy(g_extra_seen, g_seen, sizeof g_seen);
     }
@@ -247,6 +250,7 @@ static void update(void)
     (void)call(0x80053BC4u, 0x800A6BF8u, 1, 0, 0, 0);
     (void)call(0x80055564u, 0x800A6C00u, 0, 0, 0, 0);
     g_logic_gate = g_gate;
+    CHECK(dnlb_smooth_extra_picture() == 0, "the extra picture never ends");
 }
 
 static void start(uint32_t players)

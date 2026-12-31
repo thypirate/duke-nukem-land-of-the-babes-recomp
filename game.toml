@@ -54,6 +54,7 @@ mod_function_entry_funcs = [
   "0x8004E394", # follow camera of one player: start
   "0x8002D47C", # Quick Controls (src/dnlb_response.c): part of a distance, for Duke's heading and aim
   "0x80041600", # Full Models (src/dnlb_full_models.c): chooses the model of one character by its distance
+  "0x80082194", # Select Weapon (src/dnlb_select.c): weapons and inventory of one player
 ]
 mod_instruction_sites = [
   "0x800101E8", # Steady Geometry (src/dnlb_geometry.c): three projected corners are in the object renderer's table
@@ -63,6 +64,7 @@ mod_instruction_sites = [
   "0x80022CE0", # the same: is Duke so close to the camera that he is drawn see-through?
   "0x80022D70", # the same: is he drawn see-through because he aims?
   "0x80041744", # Full Models (src/dnlb_full_models.c): end of the model choice
+  "0x80082408", # Select Weapon (src/dnlb_select.c): does Select open the inventory page?
 ]
 
 [runtime]
