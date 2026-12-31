@@ -24,9 +24,14 @@ static const uint32_t DNLB_WORLD_RENDERER = 0x8004BB28u;
 static const uint32_t DNLB_AFTER_WORLD = 0x800549E0u;
 /* waits for fields and presents a picture. */
 static const uint32_t DNLB_FLIP = 0x80053BC4u;
+/* return address of the Flip before the first picture of a scene. Nothing was drawn for it. */
+static const uint32_t DNLB_SCENE_START_RETURN = 0x800B08D8u;
 /* Draw is part of the game code. The menu code uses the same memory. */
 static const uint32_t DNLB_DRAW = 0x800CAC94u;
 static const uint32_t DNLB_DRAW_FIRST_WORD = 0x27BDFFB8u;
+/* PutDispEnv: puts a picture on screen. Flip does it from one place, the loading picture and the logos from others. */
+static const uint32_t DNLB_SHOW_PICTURE = 0x8005C700u;
+static const uint32_t DNLB_FLIP_SHOW_RETURN = 0x800520C0u;
 /* The packet memory has two halves. When the game enters the half that the GPU still draws, it calls this routine,
  * which waits for the GPU. The renderers do that in the middle of the world. */
 static const uint32_t DNLB_GPU_WAIT = 0x80013C08u;
@@ -44,6 +49,8 @@ static int s_widened;   /* the rectangle is ours until it is put back */
 static int s_gate_ours; /* the CPU gate was shut and we opened it */
 static int s_gate_paused; /* we shut it again while the game waits for the GPU */
 static uint32_t s_scene_field; /* the field of the last wide world draw */
+static int s_drawn_wide; /* the world was drawn in one full view since the last Flip */
+static int s_shown_wide; /* the picture on screen is such a picture */
 
 /* The debug server runs on its own thread and may not read guest RAM or the renderer: it reads only these. */
 static atomic_int s_wide_scene; /* the last world draw was one full view */
@@ -66,6 +73,14 @@ static int in_wide_scene(void)
            psx_mod_read_word(DNLB_FIELD_COUNTER) - s_scene_field <= DNLB_SCENE_FIELDS;
 }
 
+/* While the game loads, the last picture stays on screen for as long as the disc needs. It keeps its wide shape until
+ * another picture takes its place. */
+static int held_picture(void)
+{
+    if (in_wide_scene()) return PSX_MOD_SCENE_RELEASE;
+    return s_active && s_shown_wide ? PSX_MOD_SCENE_HOLD : PSX_MOD_SCENE_UNTIL_FLIP;
+}
+
 static void close_our_gate(void)
 {
     s_gate_paused = 0;
@@ -85,6 +100,7 @@ static void world_entry(struct CPUState* cpu, uint32_t address)
     s_widened = 0;
     close_our_gate();
     s_wide_scene = 0;
+    s_drawn_wide = 0;
     if (!game_loaded()) return;
 
     int rect[4];
@@ -96,6 +112,7 @@ static void world_entry(struct CPUState* cpu, uint32_t address)
     if (psx_mod_read_word(DNLB_VIEW_SPLIT) != 0u) return;
     s_scene_field = psx_mod_read_word(DNLB_FIELD_COUNTER);
     s_wide_scene = 1;
+    s_drawn_wide = 1;
     if (margin <= 0) return;
     psx_mod_write_half(DNLB_VIEW_RECT, (uint16_t)(FULL_X - margin));
     psx_mod_write_half(DNLB_VIEW_RECT + 4u, (uint16_t)(FULL_WIDTH + 2 * margin));
@@ -136,9 +153,12 @@ static void gpu_wait_end(struct CPUState* cpu, uint32_t address)
 /* The level 1 opening skips Draw and the routine after the world, but still calls Flip. */
 static void cleanup_entry(struct CPUState* cpu, uint32_t address)
 {
-    (void)cpu;
     if (!s_active) return;
-    if (address == DNLB_FLIP) dnlb_near_clip_flip();
+    if (address == DNLB_FLIP) {
+        dnlb_near_clip_flip();
+        if (s_drawn_wide || cpu->gpr[31] != DNLB_SCENE_START_RETURN) s_shown_wide = s_drawn_wide;
+        s_drawn_wide = 0;
+    }
     if (!in_wide_scene()) s_wide_scene = 0;
     /* With the menu code loaded, the rectangle's address holds something else. */
     if (s_widened && game_loaded()) {
@@ -151,9 +171,17 @@ static void cleanup_entry(struct CPUState* cpu, uint32_t address)
     close_our_gate();
 }
 
+static void show_picture_entry(struct CPUState* cpu, uint32_t address)
+{
+    (void)address;
+    if (cpu->gpr[31] != DNLB_FLIP_SHOW_RETURN) s_shown_wide = 0;
+}
+
 static void forget_picture(void)
 {
     s_wide_scene = 0;
+    s_drawn_wide = 0;
+    s_shown_wide = 0;
     s_widened = 0;
     s_gate_ours = 0;
     s_gate_paused = 0;
@@ -183,7 +211,9 @@ static void activate(void)
     const int fill_gaps = psx_mod_option_bool(
         psx_mod_option_is("fill_gaps", "false") == 0, "DNLB_NEAR_CLIP");
     dnlb_near_clip_activate(s_active && fill_gaps);
-    if (s_active) psx_mod_set_world_scene_predicate(in_wide_scene);
+    if (!s_active) return;
+    psx_mod_set_world_scene_predicate(in_wide_scene);
+    psx_mod_set_retained_scene_predicate(held_picture);
 }
 
 static int debug_command(const char* args, char* reply, int capacity)
@@ -217,6 +247,7 @@ PSX_MOD_CONSTRUCTOR(dnlb_register_widescreen) {
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_WORLD_RENDERER, world_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_AFTER_WORLD, cleanup_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, cleanup_entry);
+    (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_SHOW_PICTURE, show_picture_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_GPU_WAIT, gpu_wait_entry);
     (void)psx_mod_register_instruction_plugin(DNLB_PLUGIN_ID, DNLB_GPU_WAIT_END, DNLB_GPU_WAIT_END_WORD,
                                               gpu_wait_end);

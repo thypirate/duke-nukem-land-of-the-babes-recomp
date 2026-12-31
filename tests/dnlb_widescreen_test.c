@@ -27,6 +27,7 @@ static int g_reads;
 static PSXModActivationCallback g_reset;
 static uint64_t g_writes;
 static PSXModWorldScenePredicate g_scene;
+static PSXModRetainedScenePredicate g_held;
 static PSXModActivationCallback g_activate;
 static PSXModActivationCallback g_restore;
 static PSXModCommandFn g_command;
@@ -216,20 +217,32 @@ void dnlb_near_clip_flip(void)
     ++g_near_flip_calls;
 }
 
+void psx_mod_set_retained_scene_predicate(PSXModRetainedScenePredicate predicate)
+{
+    g_held = predicate;
+}
+
 void psx_mod_set_world_scene_predicate(PSXModWorldScenePredicate predicate)
 {
     g_scene = predicate;
 }
 
-static void call_hook(uint32_t address)
+static void call_hook_with(uint32_t address, uint32_t a0, uint32_t ra)
 {
     CPUState cpu;
     memset(&cpu, 0, sizeof cpu);
+    cpu.gpr[4] = a0;
+    cpu.gpr[31] = ra;
     for (int i = 0; i < g_hook_count; ++i) {
         if (g_hooks[i].address == address) {
             g_hooks[i].entry(&cpu, address);
         }
     }
+}
+
+static void call_hook(uint32_t address)
+{
+    call_hook_with(address, 0u, 0u);
 }
 
 static void set_full_rectangle(void)
@@ -250,6 +263,7 @@ static void reset_game(void)
     g_fill_option_choice = 0;
     g_near_env_override = 0;
     g_scene = NULL;
+    g_held = NULL;
     g_writes = 0;
     g_gate_calls = 0;
     wr(0x800CAC94u, 0x27BDFFB8u);
@@ -377,6 +391,73 @@ static void test_scene_age(void)
     call_hook(0x8004BB28u);
     CHECK(rh(0x8010B55Cu) == 896u, "next picture uses new margin");
     call_hook(0x800549E0u);
+}
+
+/* The last picture stays on screen while the disc is read. */
+static void test_held_picture(void)
+{
+    reset_game();
+    CHECK(g_held && g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "nothing shown yet");
+    wr(0x80073DD4u, 100u);
+    call_hook(0x8004BB28u);
+    wr(0x80073DD4u, 200u);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "drawn, but not shown yet");
+    wr(0x80073DD4u, 100u);
+    call_hook(0x80053BC4u);
+    CHECK(g_held() == PSX_MOD_SCENE_RELEASE, "a fresh picture needs no hold");
+    wr(0x80073DD4u, 113u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "held after 13 fields");
+    wr(0x80073DD4u, 5000u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "held as long as the disc needs");
+    wr(0x800CAC94u, 0u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "held while the menu code is loaded");
+    call_hook(0x80053BC4u);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "a menu picture ends it");
+
+    /* A scene starts with a Flip for which nothing was drawn. */
+    reset_game();
+    call_hook(0x8004BB28u);
+    call_hook(0x80053BC4u);
+    wr(0x80073DD4u, 200u);
+    call_hook_with(0x80053BC4u, 1u, 0x800B08D8u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "held over the start of a scene");
+    call_hook_with(0x80053BC4u, 1u, 0x800A6BF8u);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "any other empty Flip ends it");
+    call_hook_with(0x80053BC4u, 1u, 0x800B08D8u);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "a scene start after a page holds nothing");
+    call_hook(0x8004BB28u);
+    call_hook_with(0x80053BC4u, 1u, 0x800B08D8u);
+    wr(0x80073DD4u, 300u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "drawn before the start of a scene");
+
+    /* The loading picture comes without a Flip. */
+    reset_game();
+    call_hook(0x8004BB28u);
+    call_hook(0x80053BC4u);
+    wr(0x80073DD4u, 200u);
+    call_hook_with(0x8005C700u, 0u, 0x800520C0u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "shown by Flip: held");
+    call_hook_with(0x8005C700u, 0u, 0x8005400Cu);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "another picture ends it");
+
+    /* A split view after a full one, and a full one that was never flipped. */
+    reset_game();
+    call_hook(0x8004BB28u);
+    wr(0x8010ADA8u, 1u);
+    call_hook(0x8004BB28u);
+    call_hook(0x80053BC4u);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "a split view is not held");
+
+    reset_game();
+    call_hook(0x8004BB28u);
+    call_hook(0x80053BC4u);
+    call_hook(0x8004BB28u);
+    wr(0x80073DD4u, 200u);
+    CHECK(g_held() == PSX_MOD_SCENE_HOLD, "before the load");
+    g_restore();
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "a load forgets the shown picture");
+    call_hook(0x80053BC4u);
+    CHECK(g_held() == PSX_MOD_SCENE_UNTIL_FLIP, "a load forgets the drawn picture");
 }
 
 static void test_gate(void)
@@ -606,8 +687,13 @@ static void test_menu_and_activation(void)
     reset_game();
     g_apply_result = 0;
     g_scene = NULL;
+    g_held = NULL;
+    g_held = NULL;
+    g_held = NULL;
+    g_held = NULL;
+    g_held = NULL;
     g_activate();
-    CHECK(g_scene == NULL, "4:3 registers no scene test");
+    CHECK(g_scene == NULL && g_held == NULL, "4:3 registers no scene test");
     set_full_rectangle();
     call_hook(0x8004BB28u);
     call_hook(0x800549E0u);
@@ -726,13 +812,14 @@ static void test_debug(void)
 
 int main(void)
 {
-    CHECK(g_hook_count == 5, "expected five hooks");
+    CHECK(g_hook_count == 6, "expected six hooks");
     if (!g_activate || !g_restore || !g_command) return 1;
 
     /* The constructor in the included plugin registers the runtime callbacks. */
     test_margins();
     test_margin_zero_and_splits();
     test_scene_age();
+    test_held_picture();
     test_gate();
     test_gpu_wait();
     test_cleanup();

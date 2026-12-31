@@ -48,6 +48,7 @@ mod_function_entry_funcs = [
   "0x80011FE0", # room renderer: is this triangle drawn?
   "0x80012100", # room renderer: is this quad drawn?
   "0x80012344", # room renderer: puts a finished packet in the draw list
+  "0x8005C700", # PutDispEnv: puts a picture on screen
   "0x80013C08", # packet memory: waits for the GPU
   "0x8001070C", # object renderer: puts a finished packet in the draw list
   "0x8004E394", # follow camera of one player: start
