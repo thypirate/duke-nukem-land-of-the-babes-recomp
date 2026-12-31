@@ -45,11 +45,14 @@ static uint32_t g_gpu = 1;
 static PSXModActivationCallback g_activate, g_restored;
 static PSXModOptionChangedCallback g_changed;
 static PSXModCommandFn g_command;
+static PSXModVBlankCallback g_vblank;
 
 int psx_mod_register_activation_plugin(const char* id, PSXModActivationCallback f)
 { (void)id; g_activate = f; return 1; }
 int psx_mod_register_savestate_plugin(const char* id, PSXModActivationCallback f)
 { (void)id; g_restored = f; return 1; }
+int psx_mod_register_vblank_plugin(const char* id, PSXModVBlankCallback f)
+{ (void)id; g_vblank = f; return 1; }
 int psx_mod_register_option_changed_plugin(const char* id, PSXModOptionChangedCallback f)
 {
     (void)id; g_changed = f; return 1;
@@ -372,6 +375,38 @@ static void test_rhythm(void)
     g_draw_cost = 0;
     update();
     CHECK(rr(0x80072988u) == 10u, "back to the normal rhythm");
+}
+
+/* With the gate open, a wait for the disc would cost the PC eight times the work. */
+static void test_long_wait(void)
+{
+    start(1);
+    update();
+    update();
+    CHECK(g_gate == 1 && s_waits == 0u, "the logic runs fast");
+    g_vblank();
+    CHECK(g_gate == 1, "one field is normal");
+    g_vblank();
+    CHECK(g_gate == 0 && s_waits == 1u, "two fields: the game waits");
+    g_gate = 1; /* the widescreen plugin opens the gate for its world draw */
+    for (int i = 0; i < 300; ++i) g_vblank();
+    CHECK(g_gate == 1 && s_waits == 1u, "closed only once per wait");
+    g_gate = 0;
+    update();
+    CHECK(g_draw_gate == 1 && g_flip_gate == 0 && g_logic_gate == 1, "the next update runs fast again");
+    CHECK(s_extra_pictures > 0u, "with its extra picture");
+    g_vblank();
+    update();
+    g_vblank();
+    CHECK(g_gate == 1, "each opening starts a new count");
+    g_vblank();
+    CHECK(g_gate == 0 && s_waits == 2u, "the second wait is found too");
+
+    update();
+    g_restored();
+    g_gate = 1;
+    for (int i = 0; i < 5; ++i) g_vblank();
+    CHECK(g_gate == 1, "a gate that is not ours stays as it is");
 }
 
 static void test_order_and_texts(void)
@@ -965,7 +1000,7 @@ int main(void)
                                      0x8005A124u, 0x80057898u, 0x80057ED0u, 0x80028CCCu};
     CHECK(g_hook_count == 9, "number of hooks");
     for (int i = 0; i < 9; ++i) CHECK(g_hooks[i].address == hooks[i], "hook address");
-    test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_order_and_texts(); test_logic_packets();
+    test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_long_wait(); test_order_and_texts(); test_logic_packets();
     test_no_extra_picture(); test_jumps_and_lists(); test_filters(); test_original();
     test_interrupted_flips(); test_object_bounds(); test_reply_capacity();
     test_scene_rhythm();

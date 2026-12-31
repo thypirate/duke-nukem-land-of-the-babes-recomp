@@ -54,6 +54,9 @@ On 29 December 2026: the first Windows build works.
   0x8004BB28 (return address 0x800B0A3C) draws up to three extra pictures per scene frame, a third of the way each. A camera
   jump or a turn of more than about 20 degrees is a cut and is not blended. The hook at 0x800AFFFC opens the CPU gate
   after the wait for the disc.
+- The plugin closes the gate after two fields without a new picture. The game then waits for the disc in a loop, and with an
+  open gate that loop costs the PC eight times the work: at the start and end of a scene the game ran at 7 to 20 fps, and
+  the sound broke up.
 - A skeleton (pointer at character +60) has the number of limbs in its first byte and the limbs from +68 on, 40 bytes
   each, with the rotation as four words at +4. Duke's limb matrices come from 0x800403CC, the others' while they are drawn.
 - The story movies are video at 15 pictures a second. This method cannot make them smoother.
