@@ -5,7 +5,49 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 [thypirate/psxrecomp](https://github.com/thypirate/psxrecomp).
 
 > [!NOTE]
-> Unofficial port. **In development, not ready to play.** You need your own copy of the game, which is not included.
+> Unofficial port. **The game is playable on Windows, but nobody has finished a full playthrough yet.** You need your
+> own copy of the game. It is not included. A BIOS dump from your own console is optional; otherwise the free OpenBIOS
+> is used.
+
+# Status
+
+- **Disc**: USA (SLUS-01002), one data track and no CD audio. The build checks the disc and refuses other versions.
+- **Game code**: the boot program and the 25 code files in the disc's `ZOVR` folder run as native code. A few small boot
+  program routines that the game changes while it runs are interpreted.
+- **Levels**: the training level, all 14 levels and the six Dukematch arenas start and run on Windows.
+- **Dukematch**: a two-player match starts in all three split-screen layouts, tested with a simulated second controller.
+- **Speed**: most levels have fewer slowdowns than in the Beetle PSX emulator. The busiest level, 11, can run a little
+  below 60 pictures a second.
+- **Compared with Beetle PSX**: the menus, start places on levels 1 to 14 and split-screen pictures match.
+- **Not tested yet**: a full playthrough, a real second controller, fullscreen, the Software and Vulkan renderers.
+- **Linux and macOS**: nobody has built or played the game there yet.
+
+# Features
+
+All seven features are on by default. Switch each back to the original on the launcher's Mods page or in the game menu.
+Smooth Motion, Widescreen and the full game menu need the OpenGL renderer, the default.
+
+- **Smooth Motion**: up to 60 pictures a second in play and 3D scenes, such as the opening of level 1, without changing
+  game speed. Menus keep their own rhythm, and story movies stay at 15 pictures a second.
+- **Widescreen**: see more at the sides. 16:9 is the default; 21:9 and fit to window are choices. Menus and split screen
+  stay 4:3. Story movies fill the height without cropping. In wide views, the walls beside the camera that the original
+  leaves out are drawn too.
+- **Steady Geometry**: walls and characters jitter less as the camera moves, and textures bend less. Tested with
+  OpenGL only.
+- **Right Stick Camera**: turn and tilt the view; it stays where you leave it, and Duke turns into it when he walks.
+  Hold R1 to aim from behind his shoulder, with Duke visible and the right stick aiming. Speed, inverted axes and the
+  original aim view are options.
+- **Quick Controls**: Duke reacts about one and a half times as fast when he turns and aims. His full turning speed is
+  unchanged.
+- **Select Weapon**: a short press of Select takes the next weapon. Hold Select to open the single-player inventory.
+- **Full Models**: keeps the full model for the few characters that lose detail at a distance in the original game.
+
+Also in this port:
+
+- **In-game menu**: F10 or Select + L3 opens this port's settings in the game's green and yellow.
+- **Save states**: F7 opens 12 slots with pictures. A save state loads only in the build that made it. Memory cards
+  always carry over.
+- **Analog movement**: the game's left-stick analog movement is on. Walk at half tilt, run at full tilt.
 
 | Game detail | Value |
 | --------- | ---------- |
@@ -16,46 +58,36 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 | Publisher | Infogrames |
 | Year      | 2000       |
 
-# Status
+# How to play
 
-- **First Windows build works.** With an SCPH-1001 BIOS, with OpenBIOS and with the fast boot, the game reaches the
-  title and the main menu.
-- With OpenBIOS and with the fast boot, it also entered the opening scene of the first level (Earth Defense Force
-  Base).
-- **Not tested yet**: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
-  Linux and macOS.
-- **Disc**: USA (SLUS-01002), one data track and no CD audio.
-- **Smooth Motion**: draws extra pictures between two game updates, for up to 60 pictures a second in play and in the
-  scenes made with the 3D engine, such as the opening of level 1. It is on by default; `Original` on the Mods page
-  switches it off. Menus and the story movies keep their own rhythm. Heavy scenes may run slower.
-- **Widescreen**: shows more of the level at the sides, 16:9 by default, up to 21:9; `4:3 (original)` on the Mods page
-  switches it off. Menus and split screen stay 4:3. Story movies are enlarged to the full height of the screen without
-  cutting anything off; `Movies in widescreen` switches that off. In a wide view the walls beside the camera that the
-  original leaves out are drawn too; `Fill gaps beside the camera` switches that off. Both need the OpenGL renderer.
-- **Steady Geometry**: walls and characters no longer jitter as the camera moves, and textures bend less. It is on by
-  default; `Original` on the Mods page switches it off. It is tested with the OpenGL renderer only.
-- **Right Stick Camera**: the right stick turns the view around Duke and tilts it. The view stays where you leave it, and
-  Duke turns into it when he walks. Hold R1 to aim: the camera stands behind his shoulder, he stays in sight, and the
-  right stick aims. Speed, inverted axes and the original aim view are options. The game's own analog movement on the
-  left stick is on: walk at half tilt, run at full tilt.
-- **Quick Controls**: Duke reacts about one and a half times as fast when he turns and aims. His full turning speed is
-  unchanged. `Original` on the Mods page switches it off.
-- **Select Weapon**: a short press of Select takes the next weapon. Hold Select to open the inventory page, which exists in
-  single player only. `Original` on the Mods page opens the inventory at once, as on the PlayStation.
-- **Full Models**: a few characters lose detail when they are far away in the original game. This keeps their full model.
-  It is on by default; `Original` on the Mods page switches it off.
-- **In-game menu, save states and launcher** in one look, drawn after the game's own green and yellow. F10 or Select + L3
-  opens the menu with the settings of this port. F7 opens 12 save state slots with pictures. They are tested in windows
-  with the OpenGL renderer; fullscreen and real controllers are not tested yet.
-- The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
-  In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
-  Other levels remain untested.
-- **No build kit has been released yet.**
+You need:
 
-# What is planned
+- **Your own copy of Duke Nukem: Land of the Babes** (PlayStation, USA, SLUS-01002), dumped as BIN + CUE.
+- **Optional: an SCPH-1001 BIOS** from your own console. Otherwise, the bundled
+  [OpenBIOS](https://github.com/grumpycoders/pcsx-redux) (a free PS1 BIOS) is used.
+- Windows 10 or later (64-bit) and about 3 GB of disk space.
 
-Stable and complete first. Then more options, each with a switch back to the original look.
-The game keeps its original feel. No AI art, no new effects, no new models, no official art and no online play.
+Get the newest **build kit** from [Releases](../../releases) (on Windows,
+`DukeNukemLOTB-vX.Y.Z-windows-x64-build-kit.zip`). The kit is not the game: it builds the game on your computer from
+your own disc. It holds no game code, disc data or Sony BIOS.
+
+1. Extract the kit to a short folder, such as `C:\Duke`.
+2. Double-click **`DukeNukemLOTB.exe`**. The first start downloads about 200 MB of build tools.
+3. Press **Browse** and pick your disc's `.cue` file. A BIOS is optional.
+4. Press **Generate & rebuild**. It checks the disc, builds the game and starts it. This took about 3 minutes on a fast
+   PC (16 threads); slower PCs need longer.
+5. Double-click `DukeNukemLOTB.exe` to play again.
+
+A different disc dump stops the build. `Build_From_Disc.cmd` does the same build in a console window.
+`BUILD_FROM_DISC.txt` has the full Windows, Linux and macOS steps; `HOW_TO_RUN.txt` lists every option. The first start
+with an SCPH-1001 BIOS after a build with OpenBIOS takes a few minutes once.
+
+# Report a bug
+
+[Open a bug report](https://github.com/thypirate/duke-nukem-land-of-the-babes-recomp/issues/new?template=bug_report.yml)
+with the kit version, system, settings and level. A screenshot, short video or save state helps. For a crash or freeze,
+attach `psx_last_run_report.json` from the kit or `build-release` folder. Replace your user name in its folder paths
+first.
 
 # Build from source
 
@@ -122,7 +154,7 @@ Duke Nukem: Land of the Babes and its artwork belong to their respective owners.
 or endorsed by them. No game data is included.
 
 You must own the original game. Disc images under `disc/` are gitignored and must never be committed. Retail BIOS
-dumps are not redistributed and no C derived from one may be committed. Future releases will use the bundled MIT OpenBIOS.
+dumps are not redistributed and no C derived from one may be committed. Releases run on the bundled MIT OpenBIOS.
 
 # Credits
 
@@ -136,7 +168,9 @@ dumps are not redistributed and no C derived from one may be committed. Future r
 - **[Michroma](https://github.com/googlefonts/Michroma-font)** by the Michroma Project Authors (SIL Open Font License
   1.1): the font of the in-game menu, the save states screen and the launcher.
 - **[OpenBIOS](https://github.com/grumpycoders/pcsx-redux)** from the PCSX-Redux project: the free PS1 BIOS
-  planned for future releases.
+  bundled with releases.
+- **[Beetle PSX](https://github.com/libretro/beetle-psx-libretro)** (Mednafen): the reference emulator the
+  recompiled game is tested against.
 - **[Duke Nukem: Time to Kill - Recompiled](https://github.com/MusicMonsterMod/duke-nukem-time-to-kill-recomp)**
   by MusicMonsterMod (MIT): its public notes on the level and collision formats. No code was copied.
 - **[SDL3](https://github.com/libsdl-org/SDL)**, libchdr, zlib, libwebp, toml11, stb_image, xxHash, json11,
