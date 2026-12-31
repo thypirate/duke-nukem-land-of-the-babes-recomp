@@ -7,7 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
 Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion,
-widescreen, Steady Geometry, the right-stick camera, quick controls and full models. Its goals, in order:
+widescreen, Steady Geometry, the right-stick camera, quick controls, weapon change with Select and full models. Its
+goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -151,6 +152,24 @@ build-win/dnlb_smooth_test.exe
 - The settings are in the game's RAM and so in its savestates. The hook checks them at every update, also with `original`.
 - A change of the hook line in `game.toml` needs `generate` and a rebuild. `DNLB_RESPONSE=0` switches it off for test runs.
 - Test without the disc: the two commands above with `dnlb_response_test`.
+
+## Select Weapon
+
+`src/dnlb_select.c` (plugin), option package `dnlb.enhancement.select-weapon`: `weapon` (default) or `original`.
+
+- The routine 0x80082194 (a0 player) runs once per player inside Draw 0x800CAC94, so also for the extra picture of Smooth
+  Motion. The plugin does nothing there (`dnlb_smooth_extra_picture`), because what Draw changes in it is put back.
+- The hook at that routine watches the state of Select (pointer table 0x801091A8). A press shorter than 18 fields (0.3 s)
+  takes the next weapon when Select is released.
+- The next weapon is found with the game's own routines, as in its quick bar (Circle): owned (player +0x308, 8 bytes per
+  weapon) and usable (0x800362C0). The chosen weapon goes to +0x47E, and bit 4 of the word at +0x240 asks for the draw.
+- An animation can forbid the change (table 0x8006E1AC, bit 0x20). The plugin asks again until the animation ends.
+- The hook at 0x80082408 (`andi s1,v0,3`) answers the game's question whether Select was just pressed. It says yes after
+  18 fields, once. The game opens the inventory page with one player only.
+- L3 or Start during the press cancels it: Select + L3 opens the menu of this port.
+- A change of the two hook lines in `game.toml` needs `generate` and a rebuild. `DNLB_SELECT=0` switches it off for test
+  runs.
+- Test without the disc: the two commands above with `dnlb_select_test`.
 
 ## Full Models
 
