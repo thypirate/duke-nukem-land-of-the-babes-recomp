@@ -76,6 +76,12 @@ static const uint32_t DNLB_LEVEL_DATA_END = 0x801FF000u;
 /* Object list heads and level data pointer. */
 static const uint32_t DNLB_OBJECT_LIST_1 = 0x800702C4u;
 static const uint32_t DNLB_OBJECT_LIST_2 = 0x800702C8u;
+/* The program's own variables, with the object lists. In the middle lies the state of the scene stream, which the disc
+ * interrupt writes. */
+static const uint32_t DNLB_VARIABLES = 0x8006E1A0u;
+static const uint32_t DNLB_STREAM_STATE = 0x800702A4u;
+static const uint32_t DNLB_STREAM_STATE_END = 0x800702BCu;
+static const uint32_t DNLB_VARIABLES_END = 0x80070608u;
 static const uint32_t DNLB_LEVEL_DATA_START_WORD = 0x80108F1Cu;
 static const uint32_t DNLB_RANDOM_STATE = 0x80115DB8u;
 
@@ -364,12 +370,14 @@ static void put_back(uint32_t begin, uint32_t end)
     }
 }
 
-/* Draw steps timers, marks rooms and uses random numbers. This also undoes the blend. Outside these ranges lie the
- * drawing buffer, the stack and data that interrupts write. */
+/* Draw steps timers, marks rooms and uses random numbers. It can also hurt or kill the player: the electric arcs of
+ * level 1 do. The list heads and the list nodes must go back together. With only the nodes put back, the death in the
+ * game's own Draw linked the player to himself, and the game walked that list forever. This also undoes the blend.
+ * Outside these ranges lie the drawing buffer, the stack, sound and disc state, and data that interrupts write. */
 static void put_back_draw_changes(void)
 {
-    put_back(0x8006F7A4u, 0x8006F7A8u);
-    put_back(0x80070564u, 0x80070568u);
+    put_back(DNLB_VARIABLES, DNLB_STREAM_STATE);
+    put_back(DNLB_STREAM_STATE_END, DNLB_VARIABLES_END);
     /* game variables, players, HUD, level code data */
     put_back(DNLB_PLAYER_COUNT, DNLB_SCENE_BUFFERS);
     put_back(DNLB_SCENE_BUFFERS_END, DNLB_LIST_USED);
