@@ -87,6 +87,10 @@ depth24_trailing_margin = 0
 # Steady geometry (PGXP) needs the PGXP build flavour (CMakeLists.txt) and stays off until a mod switches it on.
 pgxp_mod_only = true
 pgxp_depth_buffer = false
+# Smooth Motion shows a new picture in every field. With vsync on, pictures wait in a queue for the display, and the
+# buttons feel late. Off: no queue, and the runtime's own clock keeps 60 Hz. Cost: possible tearing. PSX_VSYNC=1 turns it
+# on for one run.
+vsync = "off"
 
 [controller]
 default_mode = "analog" # the game's own analog movement and the right-stick camera need it
