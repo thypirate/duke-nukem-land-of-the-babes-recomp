@@ -84,6 +84,10 @@ build-win/dnlb_smooth_test.exe
 - Inside the world draw the game can wait for the GPU: routine 0x80013C08, called by both renderers when the packet memory
   is full. The plugin closes the gate for that wait and opens it again behind it (0x80013C7C). With an open gate the wait
   costs the PC eight times the work: level 11 ran at 26 fps without Smooth Motion.
+- While the game loads, the last picture stays on screen and no world is drawn. The plugin then keeps the shape of that
+  picture (`psx_mod_set_retained_scene_predicate`). Without it the picture fell back to 4:3 at the start and end of a
+  scene. The shape ends when Flip shows a picture without a world, or when another routine than Flip shows a picture (hook
+  at PutDispEnv 0x8005C700).
 - An option change needs a restart of the game.
 - Near clip, `src/dnlb_near_clip.c`, option `fill_gaps`: the game leaves out a room wall when one corner is behind the
   camera, which shows as a black area at the side of a wide view. The hooks at the room renderer's tests (0x80011FE0
