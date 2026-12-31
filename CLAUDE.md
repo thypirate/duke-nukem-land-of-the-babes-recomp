@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
-Noncommercial 1.0.0). The project is young. Its first features are Smooth Motion,
+Noncommercial 1.0.0). Its features are Smooth Motion,
 widescreen, Steady Geometry, the right-stick camera, quick controls, weapon change with Select and full models. Its
 goals, in order:
 
@@ -27,17 +27,16 @@ hook sites, byte patterns and addresses do not.
 
 ## Status
 
-On 29 December 2026: the first Windows build works.
+On 31 December 2026: playable on Windows, no release yet. `VERSION` is 0.1.0.
 
-- With an SCPH-1001 BIOS, with OpenBIOS and with the fast boot, the game reaches the title and the main menu.
-- With OpenBIOS and with the fast boot it also entered the opening scene of the first level (Earth Defense Force
-  Base).
-- Not tested yet: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
-  Linux and macOS.
-- Smooth Motion and widescreen (16:9) are on by default. No build kit has been released.
-  `VERSION` is 0.1.0.
-- Cold runs on levels 1, 2 and 5 reached frame 4,200 with no interpreted calls in the overlays or the EXE function
-  patched at startup. Other levels remain untested.
+- The training level, levels 1 to 14 and the six arenas start and run on Windows. The owner has played parts, not a full
+  playthrough.
+- All seven option packages are on by default. Builds with and without the framework's speed switches run exactly alike.
+- In play, the interpreter handles no overlay code, only seven known addresses in the EXE.
+- Most levels update about 30 times a second, versus about 20 in Beetle PSX. Compiled code is charged fewer cycles
+  (`PSX_NATIVE_CPU_SPANS`); the owner keeps this. Level 11 can run a little below 60 pictures a second in 0.1.0.
+- The Windows build kit is tested with the disc. Not tested: the Linux and macOS kits, GitHub workflows, RecompLauncher,
+  a real second controller, fullscreen, and the Software and Vulkan renderers.
 
 ## Smooth Motion
 
@@ -285,7 +284,9 @@ build-win/Duke_Nukem_Land_of_the_Babes_Recompiled.exe
 
 ## Beetle PSX reference
 
-The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
+The Beetle PSX reference is set up on the owner's PC, in `analysis/oracle` (gitignored, with the framework's patches). The
+driver is `analysis/tools/beetle_run.py`. `psxrecomp/beetle-psx` is a junction to it: remove the junction with `rmdir`
+before you delete the folder.
 
 ## Layout
 

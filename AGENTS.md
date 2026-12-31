@@ -13,7 +13,8 @@ A static-recompilation port of **Duke Nukem: Land of the Babes (USA)** (one disc
 [PSXRecomp](https://github.com/mstan/psxrecomp) (PolyForm Noncommercial 1.0.0). The framework is the `psxrecomp/`
 submodule on the owner's fork `thypirate/psxrecomp`, branch `main`. The launcher is the `recomp-ui/` submodule on
 the fork `thypirate/recomp-ui`, branch `master`. The repository `thypirate/duke-nukem-land-of-the-babes-recomp` is
-private for now. The first Windows build reaches the title and main menu. No features are available yet.
+private for now. The game is playable on Windows, with seven option packages. `CLAUDE.md` describes each of them and
+the current status.
 
 Most game code lives in `ZOVR` overlays. Use `tools/make_overlay_list.py` to regenerate `aot/overlays.json`.
 The list covers 25 overlays and one function in `SLUS_010.02` that the game patches at startup.
