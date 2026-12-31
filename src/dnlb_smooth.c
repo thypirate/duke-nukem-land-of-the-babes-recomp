@@ -117,6 +117,9 @@ static const int32_t DNLB_SCENE_STEP = 320;
 /* a turn of more than about 20 degrees between two frames is a camera cut. */
 static const int32_t DNLB_SCENE_TURN_LIMIT = 1400;
 
+/* An update needs less than this many fields with the gate open. Later than that the game waits for the disc. */
+static const uint32_t DNLB_GATE_FIELDS = 2u;
+
 /* Named jump limits: 1500 units for every camera, player and object axis. */
 static const uint32_t DNLB_CAMERA_JUMP_LIMIT = 1500u;
 static const uint32_t DNLB_OBJECT_JUMP_LIMIT = 1500u;
@@ -129,6 +132,7 @@ static atomic_int s_on;
 static atomic_int s_request = -1;
 static int s_pending_flip;
 static int s_fast;      /* the CPU gate and the GPU scale are ours */
+static uint32_t s_gate_fields; /* fields since the gate was opened */
 static int s_have_prev; /* s_prev holds the update before this one: extra pictures run */
 static int s_nested;    /* an extra picture is being made */
 static int s_drawn;     /* Draw ran since the last real flip */
@@ -140,6 +144,7 @@ static uint32_t s_last_flip;
 static _Atomic uint64_t s_updates;
 static _Atomic uint64_t s_extra_pictures;
 static _Atomic uint64_t s_jumps;
+static _Atomic uint64_t s_waits;
 static _Atomic uint64_t s_blended_objects;
 static _Atomic uint64_t s_real_fields[10];
 static _Atomic uint64_t s_extra_fields[10];
@@ -452,6 +457,16 @@ static void run_fast(void)
     psx_mod_set_guest_cycle_scale_gate(1);
     psx_mod_set_gpu_time_scale(64u);
     s_fast = 1;
+    s_gate_fields = 0;
+}
+
+/* Once per field. A wait for the disc lasts the same console time with an open gate, but costs the PC eight times the
+ * work: the picture stood still for seconds and the sound ran dry. The next Draw or Flip opens the gate again. */
+static void field_passed(void)
+{
+    if (!s_fast || ++s_gate_fields != DNLB_GATE_FIELDS) return;
+    psx_mod_set_guest_cycle_scale_gate(0);
+    ++s_waits;
 }
 
 /* Back to the game's own rhythm. The next update has no older state to blend with. */
@@ -522,7 +537,7 @@ static int debug_command(const char* args, char* reply, int capacity)
     } else if (args && strcmp(args, "off") == 0) {
         s_request = 0;
     } else if (args && strcmp(args, "clear") == 0) {
-        s_updates = s_extra_pictures = s_jumps = s_blended_objects = 0u;
+        s_updates = s_extra_pictures = s_jumps = s_blended_objects = s_waits = 0u;
         s_scene_updates = s_scene_pictures = s_scene_cuts = 0u;
         for (int i = 0; i < 10; ++i) {
             s_scene_fields[i] = 0;
@@ -535,11 +550,11 @@ static int debug_command(const char* args, char* reply, int capacity)
     const int request = s_request;
     int used = snprintf(reply, (size_t)capacity,
         "{\"on\":%d,\"updates\":%llu,\"extra_pictures\":%llu,"
-        "\"jumps\":%llu,\"blended_objects\":%llu,"
+        "\"jumps\":%llu,\"blended_objects\":%llu,\"waits\":%llu,"
         "\"scene_updates\":%llu,\"scene_pictures\":%llu,\"scene_cuts\":%llu,"
         "\"real_fields\":[",
         request < 0 ? s_on : request, (unsigned long long)s_updates, (unsigned long long)s_extra_pictures,
-        (unsigned long long)s_jumps, (unsigned long long)s_blended_objects,
+        (unsigned long long)s_jumps, (unsigned long long)s_blended_objects, (unsigned long long)s_waits,
         (unsigned long long)s_scene_updates, (unsigned long long)s_scene_pictures,
         (unsigned long long)s_scene_cuts);
     for (int group = 0; group < 3; ++group) {
@@ -973,6 +988,7 @@ PSX_MOD_CONSTRUCTOR(dnlb_register_smooth) {
     (void)psx_mod_register_activation_plugin(DNLB_PLUGIN_ID, activate);
     (void)psx_mod_register_option_changed_plugin(DNLB_PLUGIN_ID, option_changed);
     (void)psx_mod_register_savestate_plugin(DNLB_PLUGIN_ID, after_load);
+    (void)psx_mod_register_vblank_plugin(DNLB_PLUGIN_ID, field_passed);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_DRAW, draw_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_FLIP, flip_entry);
     (void)psx_mod_register_function_entry_plugin(DNLB_PLUGIN_ID, DNLB_WORLD, world_entry);
