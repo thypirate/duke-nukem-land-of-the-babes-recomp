@@ -1,0 +1,78 @@
+Duke Nukem Land of the Babes Recompiled - Windows 10 or later (x64)
+
+1. Double-click Duke_Nukem_Land_of_the_Babes_Recompiled.exe or
+   DukeNukemLOTB.exe in the build kit folder.
+2. If it asks for the disc, choose Duke Nukem - Land of the Babes (USA).cue.
+   Keep the .bin beside it.
+3. Under BIOS, choose your SCPH1001.BIN if you have one. Otherwise, OpenBIOS
+   is used. If you add the BIOS after a build with OpenBIOS, the next start
+   takes a few minutes once. A window shows the progress.
+4. Press Play. Your choices are saved.
+
+Launcher settings (all seven mods are on by default)
+  Settings > Display
+    Renderer: OpenGL by default. Widescreen, Smooth Motion and the full game
+    menu need OpenGL.
+    Internal resolution: 1x through 32x. 4x is the default.
+    Fullscreen and the other display settings are in the launcher.
+
+  Mods > Widescreen
+    Aspect ratio: 16:9 by default, 4:3 (original), 21:9 or
+    Fit to window (up to 21:9).
+    Side bars on 4:3 screens: Black by default. Mirror, Stretch edges and
+    Repeat fill the bars.
+    Movies in widescreen: Full height by default or Original size.
+    Fill gaps beside the camera: on by default.
+    Menus and split screen stay 4:3.
+
+  Mods > Smooth Motion
+    Frame rate: Smooth by default or Original.
+
+  Mods > Steady Geometry
+    Correction: Steady by default or Original.
+
+  Mods > Right Stick Camera
+    Right stick: Turn the camera by default or Original.
+    Camera speed: Slow, Normal by default, or Fast.
+    Invert left and right: off.
+    Invert up and down: off.
+    Aim view: Behind the shoulder by default or Original.
+
+  Mods > Quick Controls
+    Turning and aiming: Quick by default or Original.
+
+  Mods > Select Weapon
+    Select button: Next weapon by default or Original.
+
+  Mods > Full Models
+    Far characters: Full models by default or Original.
+
+Controller
+  Left stick: walk at half tilt, run at full tilt.
+  Right stick: turn the view.
+  Hold R1 to aim.
+  Short press of Select: take the next weapon.
+  Hold Select: open the inventory (single player only).
+  To remap: choose your input under Player 1 > Input, then Configure.
+
+Game menu
+  Press F10 or Select + L3. The full menu needs OpenGL.
+
+Save states
+  Press F7. The screen has 12 slots with pictures.
+  Save states load only in the build that made them.
+  Memory card saves always carry over.
+
+Back to the defaults
+  Delete settings.toml and mods\state.toml next to the exe.
+
+Updating
+  Save to the memory card first. Then build the new kit and copy your old
+  saves folder into it.
+
+Known
+  Level 11 can run a little below 60 frames per second.
+
+Not tested yet
+  A real second controller, fullscreen, the Software and Vulkan renderers,
+  and a full playthrough.

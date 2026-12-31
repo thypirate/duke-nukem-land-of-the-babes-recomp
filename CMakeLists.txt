@@ -11,26 +11,10 @@ endif()
 
 project(Duke_Nukem_Land_of_the_Babes LANGUAGES C CXX)
 
-# --- Opt-in product surfaces (OFF by default in the framework) -------------
-# Scaffold prompts / flags fill these. Without recomp-ui, PSX_RECOMP_UI is OFF.
-# The wizard (WIZARD_CMAKE_BLOCK / ENABLE_SETUP_WIZARD) is the first-run disc
-# picker; releases are compiled from the committed generated/ C, so it never
-# needs to generate or rebuild anything on a player's machine.
-# The shared recomp-ui launcher is where players pick the disc, the BIOS and their settings (submodule: the fork
-# thypirate/recomp-ui, branch master), or -DRECOMP_UI_ROOT=<checkout>.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/recomp_ui.cmake" OR
-   (RECOMP_UI_ROOT AND EXISTS "${RECOMP_UI_ROOT}/recomp_ui.cmake"))
-    set(PSX_RECOMP_UI ON CACHE BOOL "Build the recomp-ui launcher" FORCE)
-else()
-    message(WARNING "No recomp-ui checkout (recomp-ui/ or -DRECOMP_UI_ROOT): building WITHOUT the launcher")
-    set(PSX_RECOMP_UI OFF CACHE BOOL "No recomp-ui checkout" FORCE)
-endif()
-# Full netplay UI — enable after adding recomp-ui + testing:
-# if(EXISTS "${PSXRECOMP_ROOT}/lib/recomp-net/CMakeLists.txt")
-#     set(PSX_NETPLAY ON CACHE BOOL "…" FORCE)
-# endif()
-# First-run setup wizard — enable after testing:
-# set(PSX_SETUP_WIZARD ON CACHE BOOL "…" FORCE)
+option(DNLB_SETUP_HOST "Build the setup launcher (no game C; first-run generate + rebuild wizard)" OFF)
+include("${CMAKE_CURRENT_SOURCE_DIR}/port-common/cmake/port_setup.cmake")
+psx_port_setup(DNLB_SETUP_HOST DukeNukemLOTB)
+
 # Faster paths for the translated game code: about 6 to 7 % less CPU time per picture (level 11 needs it), with the same
 # memory writes in every frame as without them. All three are off by default in the framework, and all three are part of
 # the savestate format. A compiler without guaranteed tail calls leaves the third one out by itself.
@@ -38,7 +22,7 @@ endif()
 # would otherwise keep them off in the cache. To compare without them: -DDNLB_FAST_CODE=OFF.
 option(DNLB_FAST_CODE "Use the framework's faster paths for the game code" ON)
 set(_dnlb_fast OFF)
-if(DNLB_FAST_CODE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/SLUS_010.02_dispatch.c")
+if(DNLB_FAST_CODE AND NOT DNLB_SETUP_HOST AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/SLUS_010.02_dispatch.c")
     set(_dnlb_fast ON)
 endif()
 foreach(_switch PSX_DIRECT_GUEST_MEMORY PSX_NATIVE_STATIC_CALLS PSX_NATIVE_TAIL_CHAINS)
@@ -46,13 +30,7 @@ foreach(_switch PSX_DIRECT_GUEST_MEMORY PSX_NATIVE_STATIC_CALLS PSX_NATIVE_TAIL_
 endforeach()
 include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")
 
-# This project's own mod catalog. The FRAMEWORK stages it -- together with its
-# builtin psx.* packages -- into <exe-dir>/mods/bundled, and refuses to
-# configure if a catalog exists here but is not declared. Shared Internal
-# Resolution is included even with a builtin allowlist, enabled at 4x on fresh
-# profiles, with 1x..32x choices; do not supply a title-local copy of that id.
-# Never copy the catalog by hand: five titles did, and framework 4cc04be3's rename of the staged
-# directory broke all five silently (bead beads-eio.3.101).
+# Let the framework stage the catalog alongside its built-in packages.
 set(PSX_PRELOADED_MODS "${CMAKE_CURRENT_SOURCE_DIR}/mods/preloaded")
 if(NOT IS_DIRECTORY "${PSX_PRELOADED_MODS}")
     set(PSX_PRELOADED_MODS "NONE")
@@ -60,12 +38,11 @@ endif()
 
 psxrecomp_add_game_runtime(psx-runtime
     PRELOADED_MODS_DIR "${PSX_PRELOADED_MODS}"
-    # ENABLE_NETPLAY_IF_PRESENT
-    # NETPLAY_LOBBY_URL "ws://netplay.retcomm.net:8765"
-    # ENABLE_SETUP_WIZARD
+    # Setup launcher only: its exe name and the setup wizard (psx_port_setup, above).
+    ${PSX_PORT_SETUP_ARGS}
     WINDOW_TITLE "Duke Nukem Land of the Babes Recompiled"
     DEFAULT_GAME_CONFIG_PATH "game.toml"
-    # Two-player split screen. The player count and the PGXP flavour are part of the savestate format: set from the start.
+    # Player count and PGXP affect save state compatibility.
     MAX_PLAYERS 2
     PGXP
     # No LAUNCHER_BOXART: the launcher ships no cover art and draws its placeholder.
@@ -76,22 +53,21 @@ psxrecomp_add_game_runtime(psx-runtime
     GEN_FULL_GLOB "generated/SLUS_010.02_full_*.c"
     # The code overlays (ZOVR/*.OVR), compiled ahead of time from aot/overlays.json by generate. Local only as well.
     GAME_OVERLAY_STATIC_C "${CMAKE_CURRENT_SOURCE_DIR}/generated/overlays_static.c"
-    # Smooth Motion, widescreen and Steady Geometry plugins; the near clip belongs to widescreen. Hook addresses are in game.toml, options in mods/preloaded/packages.
-    EXTRAS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_near_clip.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_full_models.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_response.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_select.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_game_menu.c"
+    # Hook addresses live in game.toml and options in mods/preloaded/packages.
+    EXTRAS_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_smooth.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_widescreen.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_near_clip.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_full_models.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_response.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_select.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_game_menu.c"
 )
 
-# Stage runtime configs next to the exe for direct build/ launches. Only copy
-# files that exist — never fail POST_BUILD when game_options.toml is absent.
-foreach(_PSX_RUNTIME_CONFIG game.toml game_options.toml)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_PSX_RUNTIME_CONFIG}")
-        add_custom_command(TARGET psx-runtime POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/${_PSX_RUNTIME_CONFIG}"
-                "$<TARGET_FILE_DIR:psx-runtime>/${_PSX_RUNTIME_CONFIG}"
-            COMMENT "Staging ${_PSX_RUNTIME_CONFIG}"
-            VERBATIM)
-    endif()
-endforeach()
+# Stage game.toml, game_options.toml and HOW_TO_RUN.txt next to the exe for direct starts from the build folder.
+psx_port_stage_configs(psx-runtime)
 
 # The in-game menu, save states and launcher in Duke style, drawn by the shared code (port-common/menu, MIT; the font is
 # Michroma, SIL OFL). src/dnlb_game_menu.c hands it to recomp-ui.

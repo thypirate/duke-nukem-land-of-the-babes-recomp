@@ -50,7 +50,7 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 - The build uses `aot/overlays.json` to compile 25 overlays and one EXE function that the game patches at startup.
   In cold runs on levels 1, 2 and 5, all overlay calls and calls to that function ran natively through frame 4,200.
   Other levels remain untested.
-- **No build kit and no release yet.**
+- **No build kit has been released yet.**
 
 # What is planned
 
@@ -87,10 +87,13 @@ duke-nukem-land-of-the-babes-recomp/
 ├── seeds/, codegen_setup.*        recompiler inputs (function entry points)
 ├── catalog_identity.json, disc_probe.json, .recomp.json   disc identity from the scaffold's probe
 ├── framework_pins.txt             scaffold snapshot of the framework pins
-├── mods/preloaded/                option packages (none yet)
+├── mods/preloaded/                option packages for the launcher
 ├── assets/, tools/icon/            the app icon and the script that draws it
-├── packaging/                     packaging files
-├── scripts/                       project scripts
+├── packaging/                     values, build options and texts of the build kit
+├── scripts/                       build kit commands, boot test, savestate library
+├── src/                           the plugins of this port
+├── docs/                          release guide, test runs
+├── CHANGELOG.md                   what changed, for players
 ├── aot/                           overlay list for the build
 ├── tests/                         checks the list with synthetic files
 ├── tools/make_overlay_list.py     generates the list from disc files
@@ -103,8 +106,6 @@ duke-nukem-land-of-the-babes-recomp/
 ├── LICENSE                        MIT license for this port's own code
 └── LICENSE-PolyForm.md            PSXRecomp template files, PolyForm Noncommercial 1.0.0
 ```
-
-There is no `src/`, `docs/` or `CHANGELOG.md` yet.
 
 # Legal
 
