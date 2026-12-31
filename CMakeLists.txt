@@ -31,6 +31,19 @@ endif()
 # endif()
 # First-run setup wizard — enable after testing:
 # set(PSX_SETUP_WIZARD ON CACHE BOOL "…" FORCE)
+# Faster paths for the translated game code: about 6 to 7 % less CPU time per picture (level 11 needs it), with the same
+# memory writes in every frame as without them. All three are off by default in the framework, and all three are part of
+# the savestate format. A compiler without guaranteed tail calls leaves the third one out by itself.
+# They need the generated game C, so the setup build without it leaves them off. FORCE, because that first configure
+# would otherwise keep them off in the cache. To compare without them: -DDNLB_FAST_CODE=OFF.
+option(DNLB_FAST_CODE "Use the framework's faster paths for the game code" ON)
+set(_dnlb_fast OFF)
+if(DNLB_FAST_CODE AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/generated/SLUS_010.02_dispatch.c")
+    set(_dnlb_fast ON)
+endif()
+foreach(_switch PSX_DIRECT_GUEST_MEMORY PSX_NATIVE_STATIC_CALLS PSX_NATIVE_TAIL_CHAINS)
+    set(${_switch} ${_dnlb_fast} CACHE BOOL "Set by DNLB_FAST_CODE" FORCE)
+endforeach()
 include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")
 
 # This project's own mod catalog. The FRAMEWORK stages it -- together with its

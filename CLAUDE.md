@@ -257,6 +257,10 @@ build-win/Duke_Nukem_Land_of_the_Babes_Recompiled.exe
 - Don't switch branches in a checkout while a build runs in it.
 - Build choices: `MAX_PLAYERS 2` and the PGXP build flavor are on from the start, because both are part of the
   savestate format. PGXP does nothing until a mod switches it on. `generated/` is never committed.
+- The CMake option `DNLB_FAST_CODE` (on) turns on three framework speed switches: `PSX_DIRECT_GUEST_MEMORY`,
+  `PSX_NATIVE_STATIC_CALLS` and `PSX_NATIVE_TAIL_CHAINS`. They are part of the savestate format too: a build without
+  them refuses the savestates of a build with them, and the other way round. They need the generated game C, so the
+  setup build without it leaves them off.
 
 ## Test runs
 
