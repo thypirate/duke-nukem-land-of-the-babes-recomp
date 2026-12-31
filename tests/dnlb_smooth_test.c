@@ -136,6 +136,10 @@ static void event(int kind)
     if (g_event_count < 128) { g_events[g_event_count].kind = kind; ++g_event_count; }
 }
 
+#define LIST_2 0x800702C8u
+#define NODE_DEAD (LEVEL_START + 0x7000u)
+#define DYING 0x03200000u
+
 static void game_draw(void)
 {
     event(EV_DRAW);
@@ -152,6 +156,11 @@ static void game_draw(void)
     wr(LEVEL_START + 0x30u, rr(LEVEL_START + 0x30u) + 1u); /* room mark */
     wr(0x80120000u, 0x24000000u + (uint32_t)g_draws);    /* drawing buffer */
     wr(0x80072000u, rr(0x80072000u) + 1u);               /* an interrupt writes this */
+    wr(0x800702B0u, rr(0x800702B0u) + 1u);               /* the disc interrupt writes this */
+    if (rr(PLAYER + 0x30u) == DYING) {                   /* an electric arc kills the player */
+        wr(PLAYER + 0x30u, 0u);
+        wr(NODE_DEAD + 4u, rr(LIST_2)); wr(NODE_DEAD + 8u, PLAYER); wr(LIST_2, NODE_DEAD);
+    }
     g_sounds += call(0x80057ED0u, 0x800CB000u, 1, 2, 3, 4) != 0xFFFFFFFFu;
     g_sounds += call(0x80057898u, 0x800CB010u, 1, 2, 3, 4) != 0xFFFFFFFFu;
 }
@@ -342,7 +351,7 @@ static void test_game_state(void)
         for (uint32_t a = 0; a < sizeof g_ram; a += 4u) {
             if (word_in(g_seen, a) == word_in(g_after_logic, a)) continue;
             const uint32_t k = 0x80000000u | a;
-            const int allowed = k == 0x80120000u || k == 0x80072000u || k == 0x800729A4u ||
+            const int allowed = k == 0x80120000u || k == 0x80072000u || k == 0x800702B0u || k == 0x800729A4u ||
                                 (k >= STACK + 16u && k < STACK + 28u);
             CHECK(allowed, "the game's Draw sees the state after the logic");
         }
@@ -633,6 +642,23 @@ static void test_object_bounds(void)
     start(1); wr(NODE_B + 8u, OBJECT_A);
     update(); add(OBJECT_A + 4u, 100); update();
     CHECK(word_in(g_extra_seen, OBJECT_A + 4u) == 50u, "shared object blends from snapshots both times");
+}
+
+/* Draw runs twice per update. A death in it must count once, or the object list gets a loop. */
+static void test_death_in_draw(void)
+{
+    start(1); update(); update();
+    const uint32_t head = rr(LIST_2), disc = rr(0x800702B0u);
+    wr(PLAYER + 0x30u, DYING);
+    update();
+    CHECK(rr(LIST_2) == NODE_DEAD, "the dead player is on the list");
+    CHECK(rr(NODE_DEAD + 4u) == head, "the list goes on behind the dead player");
+    CHECK(rr(PLAYER + 0x30u) == 0u, "the death counts in the game's own Draw");
+    CHECK(rr(0x800702B0u) == disc + 2u, "the disc interrupt's data stays");
+    uint32_t node = rr(LIST_2);
+    int length = 0;
+    while (node && length < 100) { node = rr(node + 4u); ++length; }
+    CHECK(length < 100, "the object list ends");
 }
 
 static void test_reply_capacity(void)
@@ -1006,7 +1032,7 @@ int main(void)
     for (int i = 0; i < 9; ++i) CHECK(g_hooks[i].address == hooks[i], "hook address");
     test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_long_wait(); test_order_and_texts(); test_logic_packets();
     test_no_extra_picture(); test_jumps_and_lists(); test_filters(); test_original();
-    test_interrupted_flips(); test_object_bounds(); test_reply_capacity();
+    test_interrupted_flips(); test_object_bounds(); test_death_in_draw(); test_reply_capacity();
     test_scene_rhythm();
     test_scene_late_disc();
     test_scene_catches_up();
