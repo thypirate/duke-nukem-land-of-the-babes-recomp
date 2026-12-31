@@ -88,7 +88,7 @@ duke-nukem-land-of-the-babes-recomp/
 ├── catalog_identity.json, disc_probe.json, .recomp.json   disc identity from the scaffold's probe
 ├── framework_pins.txt             scaffold snapshot of the framework pins
 ├── mods/preloaded/                option packages (none yet)
-├── assets/                        the app icon
+├── assets/, tools/icon/            the app icon and the script that draws it
 ├── packaging/                     packaging files
 ├── scripts/                       project scripts
 ├── aot/                           overlay list for the build

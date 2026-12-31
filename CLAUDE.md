@@ -301,7 +301,7 @@ The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
   never hand-edited.
 - `mods/preloaded/`: option packages for the launcher's Mods page.
 - `src/`: the plugins of this port. `tests/`: tests that need no disc.
-- `assets/`: the app icon. `packaging/`, `scripts/`: packaging and project scripts.
+- `assets/`: the app icon, drawn by `tools/icon/draw_icon.py` (see `assets/ICON_SOURCE.md`). `packaging/`, `scripts/`: packaging and project scripts.
 - `psxrecomp/`: the framework (submodule: `thypirate/psxrecomp`, branch `main`).
 - `recomp-ui/`: the launcher (submodule: `thypirate/recomp-ui`, branch `master`).
 - `port-common/`: shared code of these ports (submodule: `thypirate/psx-port-common`, MIT, branch `main`). This port uses
