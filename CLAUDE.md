@@ -34,7 +34,7 @@ On 29 December 2026: the first Windows build works.
   Base).
 - Not tested yet: playing a level, the other levels, sound, Dukematch, a comparison with the Beetle PSX emulator,
   Linux and macOS.
-- Smooth Motion and widescreen (16:9) are on by default. There is no build kit and no release.
+- Smooth Motion and widescreen (16:9) are on by default. No build kit has been released.
   `VERSION` is 0.1.0.
 - Cold runs on levels 1, 2 and 5 reached frame 4,200 with no interpreted calls in the overlays or the EXE function
   patched at startup. Other levels remain untested.
@@ -301,7 +301,9 @@ The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
   never hand-edited.
 - `mods/preloaded/`: option packages for the launcher's Mods page.
 - `src/`: the plugins of this port. `tests/`: tests that need no disc.
-- `assets/`: the app icon, drawn by `tools/icon/draw_icon.py` (see `assets/ICON_SOURCE.md`). `packaging/`, `scripts/`: packaging and project scripts.
+- `assets/`: the app icon, drawn by `tools/icon/draw_icon.py` (see `assets/ICON_SOURCE.md`).
+- `packaging/`: the build kit's values (`port.env`), build options and player texts. `scripts/`: thin wrappers around
+  `port-common/kit/`, the boot test (`smoke_boot.py`) and the savestate library (`make_level_saves.py`).
 - `psxrecomp/`: the framework (submodule: `thypirate/psxrecomp`, branch `main`).
 - `recomp-ui/`: the launcher (submodule: `thypirate/recomp-ui`, branch `master`).
 - `port-common/`: shared code of these ports (submodule: `thypirate/psx-port-common`, MIT, branch `main`). This port uses
@@ -310,7 +312,18 @@ The Beetle PSX reference (`psx-beetle`) is planned and not set up yet.
 - `LICENSE`: MIT for this port's own code. `LICENSE-PolyForm.md`: the files from the PSXRecomp project template,
   under the PolyForm Noncommercial License 1.0.0.
 - `scratchpad.md`, `plan.md` (local, gitignored): running notes and next steps.
-- There is no `docs/` or `CHANGELOG.md` yet.
+- `docs/` holds the release and test guides. `CHANGELOG.md` lists player-facing changes.
+
+## Build kit
+
+- Kit names and disc details live in `packaging/port.env`. Run `python -I -B tests/test_kit_values.py` after edits.
+- The build flavor is `packaging/kit/cmake_options.txt`. It is shared by the player scripts,
+  setup launcher and Windows kit cache.
+- After a change to the options or to a path that uses them: `python scripts/check_kit_options.py`.
+- To build a Windows kit, follow `port-common/docs/RELEASING.md`, "The kit": setup launcher, a kit without it, the kit
+  cache, then the full kit, in this order. Test it with a real disc.
+- The speed switches (`DNLB_FAST_CODE`) check the generated game code when CMake configures. So the stand-in files in
+  `port-common/kit/build_kit_cache.sh` must satisfy both `psx_static_calls.cmake` and `psx_direct_guest_memory.cmake`.
 
 ## Rules
 

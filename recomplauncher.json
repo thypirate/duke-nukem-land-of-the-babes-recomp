@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Duke Nukem Land of the Babes Recompiled",
+  "repo": "thypirate/duke-nukem-land-of-the-babes-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Duke Nukem: Land of the Babes (USA, SLUS-01002). Pick a .cue with its .bin beside it, or a .chd.",
+      "help": "The build checks the dump's checksum and refuses other versions.",
+      "formats": [{ "type": "file", "extensions": ["cue", "chd"] }],
+      "check": { "ids": ["SLUS-01002"] },
+      "dumps": [{ "name": "USA", "size": 707813232, "crc32": "47a7ab61" }]
+    }
+  ],
+  "prepare": {
+    "program": ["DukeNukemLOTB.exe", "build_from_disc.sh"],
+    "args": ["--prepare", "--disc={input:game}"],
+    "env": { "RETCOMM_DATA_HOME": "{data}/cache/retcomm", "CCACHE_DIR": "{data}/cache/ccache" },
+    "label": "Building the game from your disc (several minutes)",
+    "done": ["{install}/build-release/psxrecomp_prepared.txt"]
+  },
+  "start": {
+    "program": ["DukeNukemLOTB.exe", "play.sh"],
+    "args": ["--disc", "{input:game}"]
+  },
+  "saves": ["{install}/saves/*.mcd"]
+}

@@ -16,7 +16,7 @@ static const PsxrecompCodegenHostConfig kCodegenConfig = {
     .gen_marker_relpath = "generated/SLUS_010.02_dispatch.c",
     .build_dir_name = "build-release",
     .cmake_target = "psx-runtime",
-    .exe_basename = "Duke_Nukem_Land_of_the_Babes",
+    .exe_basename = "Duke_Nukem_Land_of_the_Babes_Recompiled",
     .prepare_note =
         "Uses your legal disc with the local psxrecomp SDK to generate "
         "BIOS + game C, then cmake --build. The product lives under "
@@ -29,6 +29,7 @@ static const PsxrecompCodegenHostConfig kCodegenConfig = {
         "Uses your legal disc with the local psxrecomp SDK to generate "
         "BIOS + game C. Rebuild into build-release/, then relaunch this "
         "setup exe (it forwards to the product build).",
+    .rebuild_cmake_options_file = "packaging/kit/cmake_options.txt",
 };
 
 void psx_game_codegen_setup_apply(RecompLauncherCGameInfo* gi) {
