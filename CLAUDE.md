@@ -26,7 +26,7 @@ hook sites, byte patterns and addresses do not.
 
 ## Status
 
-On 1 January 2027: playable on Windows. The first release is 0.1.0, as build kits only.
+On 1 January 2027: playable on Windows. The newest release is 0.1.1, as build kits only.
 
 - The training level, levels 1 to 14 and the six arenas start and run on Windows. The owner has played parts, not a full
   playthrough.
