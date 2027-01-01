@@ -8,6 +8,8 @@ Releases are build kits on the GitHub Releases page.
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
 ### Fixed
 
 - **Black gaps beside walls.** In widescreen, a wall close to the camera could
