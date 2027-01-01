@@ -1,5 +1,7 @@
 # Duke Nukem: Land of the Babes Recompiled
 
+![The recompiled port in widescreen: Duke faces the Mechape boss on level 12](assets/dnlb-mechape-boss.jpg)
+
 Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) built on
 [psxrecomp](https://github.com/mstan/psxrecomp), using the fork
 [thypirate/psxrecomp](https://github.com/thypirate/psxrecomp).
