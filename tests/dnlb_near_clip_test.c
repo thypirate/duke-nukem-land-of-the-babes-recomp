@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "cpu_state.h"
+#include "gpu_gl_renderer.h"
+#include "gpu_render.h"
 #include "mod_plugins.h"
 #include "pgxp.h"
 #include "dnlb_near_clip.h"
@@ -41,6 +43,8 @@ static int g_require_calls;
 static uint32_t g_require_address;
 static uint32_t g_require_word;
 static struct { uint32_t address, word; float x, y, z, near_z; } g_attach[8];
+static GrBackend g_backend;
+static int g_projective;         /* the OpenGL renderer can clip */
 static PSXModCommandFn g_command;
 static PSXModFunctionFilterCallback g_triangle;
 static PSXModFunctionFilterCallback g_quad;
@@ -73,6 +77,9 @@ static void write_word(uint32_t address, uint32_t value)
 {
     memcpy(g_ram + (address & 0x1FFFFFu), &value, sizeof value);
 }
+
+GrBackend gr_backend(void) { return g_backend; }
+int gl_renderer_projective_supported_any_target(void) { return g_projective; }
 
 static void set_width(uint16_t width)
 {
@@ -165,6 +172,8 @@ static uint32_t sxy(int x, int y)
 
 static void start(void)
 {
+    g_backend = GR_BACKEND_OPENGL;
+    g_projective = 1;
     memset(g_ram, 0, sizeof g_ram);
     memset(&g_cpu, 0, sizeof g_cpu);
     for (unsigned i = 1; i < 32; ++i) g_cpu.gpr[i] = 0x11110000u + i;
@@ -241,6 +250,13 @@ static void test_registers(void)
     }
 }
 
+static void fill_packet(uint32_t size)
+{
+    g_cpu.gpr[2] = RAM(PACKET);
+    g_cpu.gpr[22] = size;
+    for (uint32_t i = 0; i < 16; ++i) write_word(RAM(PACKET) + i * 4u, 0xC0DE0000u + i);
+}
+
 static void expect_untouched(int quad, const char* name)
 {
     const CPUState before = g_cpu;
@@ -313,6 +329,29 @@ static void test_sides(void)
     CHECK(test_triangle() == 0, "a triangle has no second half");
 }
 
+/* A near wall the game draws itself: taken over with its true corners, but it keeps the game's place (s5 * 8). */
+static void expect_reshaped(int quad, const char* name)
+{
+    CHECK((quad ? test_quad() : test_triangle()) == 1, name);
+    fill_packet(quad ? 0x34u : 0x28u);
+    g_cpu.gpr[21] = 0x123u;
+    g_attach_calls = g_require_calls = 0;
+    g_link(&g_cpu, LINK_ENTRY);
+    CHECK(g_cpu.gpr[21] == 0x123u, "a wall the game draws keeps its place");
+    CHECK(g_attach_calls == (quad ? 4 : 3), "a wall the game draws gets its true corners");
+    CHECK(g_require_calls == 0, "a wall the game draws is never thrown away");
+}
+
+/* A wall the game drops goes behind everything. */
+static void expect_filled(int quad, const char* name)
+{
+    CHECK((quad ? test_quad() : test_triangle()) == 1, name);
+    fill_packet(quad ? 0x34u : 0x28u);
+    g_cpu.gpr[21] = 0x123u;
+    g_link(&g_cpu, LINK_ENTRY);
+    CHECK(g_cpu.gpr[21] == 0x3FF0u, "a wall the game drops goes behind everything");
+}
+
 static void test_game_draws(void)
 {
     const uint32_t right[4] = {sxy(0, 0), sxy(100, 0), sxy(0, 1023), sxy(100, 1023)};
@@ -320,39 +359,81 @@ static void test_game_draws(void)
     const uint32_t second[4] = {sxy(100, 1000), sxy(0, 1023), sxy(100, 0), sxy(-50, 0)};
     start();
     set_corners(k_front, right, k_near_state);
-    expect_untouched(0, "the game draws this triangle itself");
-    expect_untouched(1, "the game draws this quad itself");
+    expect_reshaped(0, "the game draws this triangle itself");
+    expect_reshaped(1, "the game draws this quad itself");
     const uint32_t away_from_middle[4] = {sxy(0, 500), sxy(100, 500), sxy(900, 1023), sxy(1000, 1023)};
     set_corners(k_front, away_from_middle, k_near_state);
-    expect_untouched(0, "the game draws a triangle that is not in the middle of the screen");
+    expect_reshaped(0, "the game draws a triangle that is not in the middle of the screen");
     set_corners(k_front, wrong, k_near_state);
-    CHECK(test_triangle() == 1, "clamped corners give the game the wrong side");
-    CHECK(test_quad() == 1, "clamped corners give the game the wrong side of both halves");
+    expect_filled(0, "clamped corners give the game the wrong side");
+    expect_filled(1, "clamped corners give the game the wrong side of both halves");
     set_corner(3, k_front[3], sxy(-50, 0), k_near_state[3]);
-    expect_untouched(1, "the game draws a quad for its second half");
+    expect_reshaped(1, "the game draws a quad for its second half");
     g_cpu.gpr[23] = BOTH_SIDES;
-    expect_untouched(0, "the game draws a polygon with two sides");
+    expect_reshaped(0, "the game draws a polygon with two sides");
     set_corner(0, k_front[0], wrong[0], BEHIND);
-    CHECK(test_triangle() == 1, "one corner behind the camera: the game drops it");
+    expect_filled(0, "one corner behind the camera: the game drops it");
 
     /* With 0x400 the game looks at the first half only. */
     const Corner turned[4] = {k_front[0], k_front[2], k_front[1], k_front[3]};
     start();
     set_mode(REVERSED);
     set_corners(turned, right, k_near_state);
-    CHECK(test_quad() == 1, "0x400: the game drops this quad");
+    expect_filled(1, "0x400: the game drops this quad");
     set_corners(turned, second, k_near_state);
-    CHECK(test_quad() == 1, "0x400: the second half does not count for the game");
+    expect_filled(1, "0x400: the second half does not count for the game");
     set_corners(turned, wrong, k_near_state);
-    expect_untouched(1, "0x400: the game draws this quad itself");
+    expect_reshaped(1, "0x400: the game draws this quad itself");
 
     for (uint32_t bit = LEFT; bit <= 0x80000u; bit <<= 1) {
         start();
         for (unsigned i = 0; i < 4; ++i) set_corner(i, k_front[i], right[i], bit | k_near_state[i]);
-        CHECK(test_triangle() == 1, "all corners outside one side: the game drops it");
+        expect_filled(0, "all corners outside one side: the game drops it");
         set_corner(1, k_front[1], right[1], k_near_state[1]);
-        CHECK(test_triangle() == 0, "one corner inside that side: the game draws it");
+        expect_reshaped(0, "one corner inside that side: the game draws it");
     }
+
+    /* Nothing is remembered from one wall to the next. */
+    start();
+    set_corners(k_front, right, k_near_state);
+    expect_reshaped(1, "first a wall the game draws");
+    set_corners(k_wall, NULL, k_wall_state);
+    expect_filled(1, "then one it drops");
+    set_corners(k_front, right, k_near_state);
+    expect_reshaped(1, "and one it draws again");
+
+    /* The registers are those of a filled wall: no split into smaller pieces. */
+    start();
+    const uint32_t split[4] = {0x200000u | 40u, 0x200000u | 60u, 0x200000u | 100u, 0x200000u | 90u};
+    set_corners(k_front, right, split);
+    g_cpu.gpr[23] = 0x200031u;
+    CHECK(test_quad() == 1 && g_cpu.gpr[21] == 25u && g_cpu.gpr[23] == 0x31u && g_cpu.gpr[25] == 1u,
+          "a wall the game would split is drawn in one piece");
+
+    /* Other renderers cannot use the true corners: the game's own wall is better than none. */
+    for (int i = 0; i < 3; ++i) {
+        start();
+        set_corners(k_front, right, k_near_state);
+        if (i == 0) g_backend = GR_BACKEND_SOFTWARE;
+        if (i == 1) g_backend = GR_BACKEND_VULKAN;
+        if (i == 2) g_projective = 0;
+        expect_untouched(0, "a renderer that cannot clip: this triangle stays with the game");
+        expect_untouched(1, "a renderer that cannot clip: this quad stays with the game");
+        g_cpu.gpr[2] = RAM(PACKET);
+        g_cpu.gpr[22] = 0x34u;
+        g_link(&g_cpu, LINK_ENTRY);
+        CHECK(g_attach_calls == 0 && g_require_calls == 0, "and its packet too");
+        set_corners(k_wall, NULL, k_wall_state);
+        expect_filled(1, "a wall the game drops does not depend on the renderer");
+    }
+
+    /* An ordinary wall stays with the game, also in a wide view. */
+    const uint32_t ordinary[4] = {400u, 400u, 400u, 400u};
+    const uint32_t inside[4] = {sxy(0, 0), sxy(100, 0), sxy(0, 200), sxy(100, 200)};
+    start();
+    set_corners(k_front, inside, ordinary);
+    expect_untouched(0, "an ordinary triangle stays with the game");
+    expect_untouched(1, "an ordinary quad stays with the game");
 }
 
 /* Screen position = 512 * x / z. All three corners sit at z 4096. */
@@ -418,13 +499,6 @@ static void test_degenerate(void)
     CHECK(test_triangle() == 0 && g_mesh_reads > 0, "zero H collapses the projected face");
     g_cpu.gpr[23] = BOTH_SIDES;
     CHECK(test_triangle() == 1, "two-sided walls bypass winding even at zero H");
-}
-
-static void fill_packet(uint32_t size)
-{
-    g_cpu.gpr[2] = RAM(PACKET);
-    g_cpu.gpr[22] = size;
-    for (uint32_t i = 0; i < 16; ++i) write_word(RAM(PACKET) + i * 4u, 0xC0DE0000u + i);
 }
 
 static void test_link(void)
@@ -548,6 +622,13 @@ static void test_marks(void)
     expect_flip(0, 0u, "nothing is left");
     expect_flip(0, 0u, "nor in the other list");
 
+    const uint32_t right[4] = {sxy(0, 0), sxy(100, 0), sxy(0, 1023), sxy(100, 1023)};
+    set_corners(k_front, right, k_near_state);
+    CHECK(link_wall_at(a) == 1, "a wall the game draws");
+    expect_flip(0, 0u, "it keeps its corners while it is shown");
+    expect_flip(1, a + 8u, "its first corner is forgotten at the next Flip");
+    set_corners(k_wall, NULL, k_wall_state);
+
     CHECK(g_command("0", NULL, 0) == 0 && test_triangle() == 0, "filling off");
     expect_flip(0, 0u, "off: nothing to take off");
     CHECK(g_command("1", NULL, 0) == 0, "filling on");
@@ -621,8 +702,8 @@ static void test_reply(void)
 {
     start();
     const uint32_t ordinary[4] = {400u, 400u, 400u, 400u};
-    CHECK(reply_has("clear", "{\"on\":1,\"polygons_tested\":0,\"looked_at_closer\":0,\"filled\":0,\"linked\":0,"
-                             "\"attach_failures\":0,\"packets_with_another_size\":0}"), "clear");
+    CHECK(reply_has("clear", "{\"on\":1,\"polygons_tested\":0,\"looked_at_closer\":0,\"filled\":0,\"reshaped\":0,"
+                             "\"linked\":0,\"attach_failures\":0,\"packets_with_another_size\":0}"), "clear");
     set_corners(k_front, NULL, ordinary);
     CHECK(test_triangle() == 0, "an ordinary polygon");
     CHECK(test_mirrored(k_wall, 3) == 0, "a near polygon that is turned away");
@@ -634,7 +715,10 @@ static void test_reply(void)
     CHECK(test_triangle() == 1, "another accepted triangle before a size mismatch");
     fill_packet(0x30u);
     g_link(&g_cpu, LINK_ENTRY);
-    CHECK(reply_has("", "{\"on\":1,\"polygons_tested\":4,\"looked_at_closer\":3,\"filled\":2,\"linked\":1,"
+    const uint32_t right[4] = {sxy(0, 0), sxy(100, 0), sxy(0, 1023), sxy(100, 1023)};
+    set_corners(k_front, right, k_near_state);
+    CHECK(test_triangle() == 1, "a wall the game draws with wrong corners");
+    CHECK(reply_has("", "{\"on\":1,\"polygons_tested\":5,\"looked_at_closer\":4,\"filled\":2,\"reshaped\":1,\"linked\":1,"
                         "\"attach_failures\":2,\"packets_with_another_size\":1}"), "every number");
     char whole[512];
     const int length = g_command("", whole, (int)sizeof whole);

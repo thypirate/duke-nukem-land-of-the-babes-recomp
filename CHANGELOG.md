@@ -8,6 +8,12 @@ Releases are build kits on the GitHub Releases page.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Black gaps beside walls.** In widescreen, a wall close to the camera could
+  be drawn too small and leave a black area next to it. It now has its full
+  shape. Needs OpenGL.
+
 ## [0.1.0] - 2027-01-01
 
 First release.
