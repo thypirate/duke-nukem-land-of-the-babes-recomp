@@ -15,3 +15,4 @@ change saved settings. Run from the project folder.
 | `DNLB_RESPONSE` | `1`, `0` | Quick Controls |
 | `DNLB_SELECT` | `1`, `0` | Select Weapon |
 | `DNLB_FULL_MODELS` | `1`, `0` | Full Models |
+| `DNLB_CLIMB` | `1`, `0` | Clean Climbing |

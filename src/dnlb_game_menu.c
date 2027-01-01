@@ -20,6 +20,7 @@ static const char *const k_response[] = {"Original", "Quick"};
 static const char *const k_select[] = {"Original", "Next weapon"};
 static const char *const k_steady_geometry[] = {"Original", "Steady"};
 static const char *const k_far_models[] = {"Original", "Full"};
+static const char *const k_climb[] = {"Original", "In front"};
 static const char *const k_frame_rate_values[] = {"original", "smooth"};
 static const char *const k_aspect_values[] = {"4_3", "16_9", "21_9", "fit"};
 static const char *const k_side_bar_values[] = {"black", "mirror", "stretch", "repeat"};
@@ -32,6 +33,7 @@ static const char *const k_response_values[] = {"original", "quick"};
 static const char *const k_select_values[] = {"original", "weapon"};
 static const char *const k_geometry_values[] = {"original", "steady"};
 static const char *const k_far_model_values[] = {"original", "full"};
+static const char *const k_climb_values[] = {"original", "front"};
 
 static const RecompUiPsxMenuRow k_game_rows[] = {
     {.page = "Game", .label = "Smooth Motion",
@@ -88,6 +90,10 @@ static const RecompUiPsxMenuRow k_game_rows[] = {
      .help = "Full keeps every detail on distant characters. Original uses the simpler models.",
      .choices = k_far_models, .choice_count = 2, .package = "dnlb.enhancement.full-models",
      .feature = "full-models", .option = "mode", .values = k_far_model_values},
+    {.page = "Graphics", .label = "Duke on a fence",
+     .help = "In front keeps the wire behind him while he climbs. Original can hide parts of him.",
+     .choices = k_climb, .choice_count = 2, .package = "dnlb.enhancement.climb",
+     .feature = "climb", .option = "mode", .values = k_climb_values},
 };
 
 PSX_MOD_CONSTRUCTOR(dnlb_register_game_menu) {

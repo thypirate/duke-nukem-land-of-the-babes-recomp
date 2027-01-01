@@ -1,0 +1,39 @@
+format_version = 5
+id = "dnlb.enhancement.climb"
+version = "1.0.0"
+name = "Clean Climbing"
+author = "duke-nukem-land-of-the-babes-recomp"
+description = "Keeps Duke in front of the fence he climbs."
+resolver = "declarative"
+save_compatibility = "shared"
+
+[[target]]
+game_id = "SLUS-01002"
+
+[[feature]]
+id = "climb"
+name = "Clean Climbing"
+description = "In the original game a fence can cover parts of Duke while he climbs it. This keeps him in front."
+group = "Video"
+default_enabled = true
+
+[[option]]
+feature = "climb"
+id = "mode"
+label = "Duke on a fence"
+description = "Choose Original for the PlayStation drawing order."
+group = "Video"
+type = "choice"
+default = "front"
+
+[[option.choice]]
+value = "front"
+label = "In front (default)"
+
+[[option.choice]]
+value = "original"
+label = "Original"
+
+[[plugin]]
+feature = "climb"
+id = "dnlb.climb"

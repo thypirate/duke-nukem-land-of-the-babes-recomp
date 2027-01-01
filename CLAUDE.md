@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A static-recompilation project for **Duke Nukem: Land of the Babes (USA), SLUS-01002** (one disc, 2000, n-Space and
 Infogrames with 3D Realms), built on the [PSXRecomp](https://github.com/mstan/psxrecomp) framework (PolyForm
 Noncommercial 1.0.0). Its features are Smooth Motion,
-widescreen, Steady Geometry, the right-stick camera, quick controls, weapon change with Select and full models. Its
-goals, in order:
+widescreen, Steady Geometry, the right-stick camera, quick controls, weapon change with Select, full models and
+clean climbing. Its goals, in order:
 
 1. **Understand** how the shipped game works (boot EXE, `ZOVR` overlays, level data, loader, main loop) from the
    original bytes. Findings go to `scratchpad.md` with addresses and evidence.
@@ -30,7 +30,7 @@ On 1 January 2027: playable on Windows. The first release is 0.1.0, as build kit
 
 - The training level, levels 1 to 14 and the six arenas start and run on Windows. The owner has played parts, not a full
   playthrough.
-- All seven option packages are on by default. Builds with and without the framework's speed switches run exactly alike.
+- All eight option packages are on by default. Builds with and without the framework's speed switches run exactly alike.
 - In play, the interpreter handles no overlay code, only seven known addresses in the EXE.
 - Most levels update about 30 times a second, versus about 20 in Beetle PSX. Compiled code is charged fewer cycles
   (`PSX_NATIVE_CPU_SPANS`); the owner keeps this. Level 11 can run a little below 60 pictures a second in 0.1.0.
@@ -184,11 +184,25 @@ build-win/dnlb_smooth_test.exe
   off for test runs.
 - Test without the disc: the two commands above with `dnlb_full_models_test`.
 
+## Clean Climbing
+
+`src/dnlb_climb.c` (plugin), option package `dnlb.enhancement.climb`: `front` (default) or `original`.
+
+- The game sorts a polygon by its middle. A fence panel is much larger than a limb, so the wire can cover Duke. The same
+  happens with every option of this port off.
+- The object renderer 0x80010000 draws one model. When it returns to 0x80023104, the model is a limb and s4 is the
+  character's record. The hook at 0x8001070C then takes 16 places off the depth in s5.
+- This happens only for players 1 and 2, only while the halfword at player +0x17C is not -1 (he holds on to a surface),
+  and only when the camera of that view is on his side of the surface.
+- A change of the hook line in `game.toml` needs `generate` and a rebuild. `DNLB_CLIMB=0` switches the plugin off for test
+  runs.
+- Test without the disc: the two commands above with `dnlb_climb_test`.
+
 ## Game menu, save states and launcher
 
 `src/dnlb_game_menu.c` registers the look `duke_nukem` from `port-common/menu/` (`look_duke_nukem*.cpp`, font Michroma).
 
-- The rows of the pages Game and Controls, and "Steady Geometry" and "Far characters" on the page Graphics, are in `dnlb_game_menu.c`.
+- The rows of the pages Game and Controls, and "Steady Geometry", "Far characters" and "Duke on a fence" on the page Graphics, are in `dnlb_game_menu.c`.
   Their package, feature, option and value ids must match `mods/preloaded/packages/`. All other rows come from
   `port-common/menu/menu_look.cpp`.
 - "Steady Geometry" names the key `graphics.pgxp`. So it takes the place of the common row "PGXP precision".

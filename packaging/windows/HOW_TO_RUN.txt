@@ -9,7 +9,7 @@ Duke Nukem Land of the Babes Recompiled - Windows 10 or later (x64)
    takes a few minutes once. A window shows the progress.
 4. Press Play. Your choices are saved.
 
-Launcher settings (all seven mods are on by default)
+Launcher settings (all eight mods are on by default)
   Settings > Display
     Renderer: OpenGL by default. Widescreen, Smooth Motion and the full game
     menu need OpenGL.
@@ -48,6 +48,9 @@ Launcher settings (all seven mods are on by default)
 
   Mods > Full Models
     Far characters: Full models by default or Original.
+
+  Mods > Clean Climbing
+    Duke on a fence: In front by default or Original.
 
 Controller
   Left stick: walk at half tilt, run at full tilt.

@@ -54,6 +54,7 @@ mod_function_entry_funcs = [
   "0x8004E394", # follow camera of one player: start
   "0x8002D47C", # Quick Controls (src/dnlb_response.c): part of a distance, for Duke's heading and aim
   "0x80041600", # Full Models (src/dnlb_full_models.c): chooses the model of one character by its distance
+  "0x80010000", # Clean Climbing (src/dnlb_climb.c): object renderer, draws one model
   "0x80082194", # Select Weapon (src/dnlb_select.c): weapons and inventory of one player
 ]
 mod_instruction_sites = [

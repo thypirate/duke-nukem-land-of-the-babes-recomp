@@ -24,7 +24,7 @@ Static recompilation of **Duke Nukem: Land of the Babes** (USA, SLUS-01002) buil
 
 # Features
 
-All seven features are on by default. Switch each back to the original on the launcher's Mods page or in the game menu.
+All eight features are on by default. Switch each back to the original on the launcher's Mods page or in the game menu.
 Smooth Motion, Widescreen and the full game menu need the OpenGL renderer, the default.
 
 - **Smooth Motion**: up to 60 pictures a second in play and 3D scenes, such as the opening of level 1, without changing
@@ -41,6 +41,7 @@ Smooth Motion, Widescreen and the full game menu need the OpenGL renderer, the d
   unchanged.
 - **Select Weapon**: a short press of Select takes the next weapon. Hold Select to open the single-player inventory.
 - **Full Models**: keeps the full model for the few characters that lose detail at a distance in the original game.
+- **Clean Climbing**: keeps Duke in front of the fence he climbs. In the original game the wire can cover parts of him.
 
 Also in this port:
 
