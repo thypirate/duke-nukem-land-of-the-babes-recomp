@@ -19,15 +19,14 @@ goals, in order:
 
 The layout is PSXRecomp's New Project Layout: game code and config at the root, `psxrecomp/` as a submodule on the
 owner's fork `thypirate/psxrecomp`, branch `main`, and `recomp-ui/` (the launcher) on the fork
-`thypirate/recomp-ui`, branch `master`. The repository is `thypirate/duke-nukem-land-of-the-babes-recomp`, private
-for now.
+`thypirate/recomp-ui`, branch `master`. The repository is `thypirate/duke-nukem-land-of-the-babes-recomp`.
 
 Other ports use other engines. Their framework work, build recipe, launcher and release process carry over; their
 hook sites, byte patterns and addresses do not.
 
 ## Status
 
-On 31 December 2026: playable on Windows, no release yet. `VERSION` is 0.1.0.
+On 1 January 2027: playable on Windows. The first release is 0.1.0, as build kits only.
 
 - The training level, levels 1 to 14 and the six arenas start and run on Windows. The owner has played parts, not a full
   playthrough.
@@ -35,8 +34,9 @@ On 31 December 2026: playable on Windows, no release yet. `VERSION` is 0.1.0.
 - In play, the interpreter handles no overlay code, only seven known addresses in the EXE.
 - Most levels update about 30 times a second, versus about 20 in Beetle PSX. Compiled code is charged fewer cycles
   (`PSX_NATIVE_CPU_SPANS`); the owner keeps this. Level 11 can run a little below 60 pictures a second in 0.1.0.
-- The Windows build kit is tested with the disc. Not tested: the Linux and macOS kits, GitHub workflows, RecompLauncher,
-  a real second controller, fullscreen, and the Software and Vulkan renderers.
+- The Windows build kit is tested with the disc. The release workflow passes for all three kits, but GitHub has no disc:
+  nobody has built the game from the Linux or macOS kit. Also not tested: RecompLauncher, a real second controller,
+  fullscreen, and the Software and Vulkan renderers.
 
 ## Smooth Motion
 
@@ -308,8 +308,8 @@ before you delete the folder.
 - `psxrecomp/`: the framework (submodule: `thypirate/psxrecomp`, branch `main`).
 - `recomp-ui/`: the launcher (submodule: `thypirate/recomp-ui`, branch `master`).
 - `port-common/`: shared code of these ports (submodule: `thypirate/psx-port-common`, MIT, branch `main`). This port uses
-  only the menu from it.
-- `VERSION`: base version 0.1.0; nothing is released.
+  the menu and the build kit scripts from it.
+- `VERSION`: the version of the newest release, and the only version source.
 - `LICENSE`: MIT for this port's own code. `LICENSE-PolyForm.md`: the files from the PSXRecomp project template,
   under the PolyForm Noncommercial License 1.0.0.
 - `scratchpad.md`, `plan.md` (local, gitignored): running notes and next steps.

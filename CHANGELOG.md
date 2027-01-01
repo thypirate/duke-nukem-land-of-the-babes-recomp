@@ -8,6 +8,10 @@ Releases are build kits on the GitHub Releases page.
 
 ## [Unreleased]
 
+## [0.1.0] - 2027-01-01
+
+First release.
+
 ### Added
 
 - **Build kits.** Build from your disc with `DukeNukemLOTB.exe` or
@@ -34,6 +38,8 @@ Releases are build kits on the GitHub Releases page.
 - Nobody has finished a full playthrough yet.
 - Level 11 can run a little below 60 pictures a second.
 - The story movies keep their 15 pictures a second.
+- VSync is off by default so that buttons respond sooner. If the picture tears,
+  turn VSync on in the display settings.
 - The port does not shorten loading from the disc. From the main menu to
   the opening of level 1 it takes 16 to 17 seconds.
 - Not tested yet: a real second controller, fullscreen, the Software and
