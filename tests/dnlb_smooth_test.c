@@ -139,6 +139,10 @@ static void event(int kind)
 #define LIST_2 0x800702C8u
 #define NODE_DEAD (LEVEL_START + 0x7000u)
 #define DYING 0x03200000u
+#define EFFECTS 0x801098B8u
+#define EFFECTS_FREE 0x801098C0u
+#define EFFECTS_FREE_COUNT 0x801098C8u
+#define BEAMS (LEVEL_START + 0x7100u)
 
 static void game_draw(void)
 {
@@ -160,6 +164,11 @@ static void game_draw(void)
     if (rr(PLAYER + 0x30u) == DYING) {                   /* an electric arc kills the player */
         wr(PLAYER + 0x30u, 0u);
         wr(NODE_DEAD + 4u, rr(LIST_2)); wr(NODE_DEAD + 8u, PLAYER); wr(LIST_2, NODE_DEAD);
+    }
+    const uint32_t beam = rr(EFFECTS_FREE);
+    if (beam) {                                          /* a laser adds a beam: first free effect to the front */
+        wr(EFFECTS_FREE, rr(beam)); wr(EFFECTS_FREE_COUNT, rr(EFFECTS_FREE_COUNT) - 1u);
+        wr(beam, rr(EFFECTS)); wr(EFFECTS, beam);
     }
     g_sounds += call(0x80057ED0u, 0x800CB000u, 1, 2, 3, 4) != 0xFFFFFFFFu;
     g_sounds += call(0x80057898u, 0x800CB010u, 1, 2, 3, 4) != 0xFFFFFFFFu;
@@ -661,6 +670,27 @@ static void test_death_in_draw(void)
     CHECK(length < 100, "the object list ends");
 }
 
+static int list_length(uint32_t node)
+{
+    int length = 0;
+    while (node && length < 100) { node = rr(node); ++length; }
+    return length;
+}
+
+/* A laser adds a beam inside Draw. It must count once, or the list of effects gets a loop. */
+static void test_beams_in_draw(void)
+{
+    start(1); update(); update();
+    for (uint32_t i = 0; i < 8u; ++i) wr(BEAMS + i * 0x10u, i < 7u ? BEAMS + (i + 1u) * 0x10u : 0u);
+    wr(EFFECTS, 0u); wr(EFFECTS_FREE, BEAMS); wr(EFFECTS_FREE_COUNT, 8u);
+    for (int i = 1; i <= 3; ++i) {
+        update();
+        CHECK(list_length(rr(EFFECTS)) == i, "one more beam per update");
+        CHECK(list_length(rr(EFFECTS_FREE)) == 8 - i, "one free effect less per update");
+        CHECK(rr(EFFECTS_FREE_COUNT) == (uint32_t)(8 - i), "the count of free effects fits");
+    }
+}
+
 static void test_reply_capacity(void)
 {
     char full[1024], buf[1024];
@@ -1032,7 +1062,7 @@ int main(void)
     for (int i = 0; i < 9; ++i) CHECK(g_hooks[i].address == hooks[i], "hook address");
     test_calculations(); test_blend(); test_game_state(); test_rhythm(); test_long_wait(); test_order_and_texts(); test_logic_packets();
     test_no_extra_picture(); test_jumps_and_lists(); test_filters(); test_original();
-    test_interrupted_flips(); test_object_bounds(); test_death_in_draw(); test_reply_capacity();
+    test_interrupted_flips(); test_object_bounds(); test_death_in_draw(); test_beams_in_draw(); test_reply_capacity();
     test_scene_rhythm();
     test_scene_late_disc();
     test_scene_catches_up();
