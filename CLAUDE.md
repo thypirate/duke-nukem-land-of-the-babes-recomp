@@ -94,7 +94,11 @@ build-win/dnlb_smooth_test.exe
   triangle, 0x80012100 quad) answer "draw" for such a wall, and the hook at the link routine (0x80012344) gives the
   framework its true corners. The wall goes into draw order slot 0x7FE, behind everything, so it only fills empty
   areas. The mark on its packet is taken off at the Flip after it is shown, or a later normal polygon at that address
-  could be missing. Rooms only, not objects. OpenGL renderer only. `DNLB_NEAR_CLIP=0` switches it off for test runs.
+  could be missing.
+  A near wall with all corners in front of the camera is drawn by the game, but with corners pulled in by the screen
+  limits, so it was too small and left a black gap beside it. The same hooks give it its true corners, in one piece. It
+  keeps the game's draw order slot: in slot 0x7FE the rooms behind it would show through. Without OpenGL clipping the
+  game's own version stays. Rooms only, not objects. OpenGL renderer only. `DNLB_NEAR_CLIP=0` switches it off for test runs.
 - In a mod manifest the default of a boolean option must be a string: `default = "true"`. A bare `true` counts as off.
 - Test without the disc: the two commands above with `dnlb_widescreen_test` and with `dnlb_near_clip_test`.
 

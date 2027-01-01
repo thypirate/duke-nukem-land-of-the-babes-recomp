@@ -4,13 +4,17 @@
 #include <string.h>
 
 #include "cpu_state.h"
+#include "gpu_gl_renderer.h"
+#include "gpu_render.h"
 #include "mod_plugins.h"
 #include "pgxp.h"
 
 #include "dnlb_near_clip.h"
 
 /* The game drops room walls that cross the camera. Reproject them without screen clamps
- * and draw them behind the room so they fill only gaps in wide views. */
+ * and draw them behind the room so they fill only gaps in wide views.
+ * It still draws a near wall with all corners in front of the camera, but the clamps pull its corners inwards: the wall
+ * is too small and leaves a black gap beside it. Give that wall its true corners in the game's own place. */
 
 #define DNLB_PLUGIN_ID "dnlb.widescreen"
 #define DNLB_DEBUG_COMMAND "dnlb_near_clip"
@@ -52,6 +56,7 @@ static atomic_int s_filling = 1;
  * So a link can only bring the polygon tested last. */
 static struct {
     unsigned count;
+    int game_draws; /* the game draws this wall itself: keep its place in the draw list */
     Projection points[4];
     float near_z;
 } s_pending;
@@ -62,11 +67,11 @@ static struct {
 enum { DNLB_MARKS_PER_PICTURE = 256 };
 static struct {
     unsigned count;
-    uint32_t command[DNLB_MARKS_PER_PICTURE];
+    uint32_t word[DNLB_MARKS_PER_PICTURE];
 } s_marks[2];
 static unsigned s_picture; /* the list of the picture the game builds now */
 
-static atomic_uint_least64_t s_tested, s_closer, s_filled, s_linked;
+static atomic_uint_least64_t s_tested, s_closer, s_filled, s_reshaped, s_linked;
 static atomic_uint_least64_t s_attach_failures, s_other_sizes;
 
 static void increment(atomic_uint_least64_t* counter)
@@ -186,7 +191,14 @@ static int intersects_view(const struct CPUState* cpu, const Wall* wall, unsigne
     return outside == 0;
 }
 
-static int missing_face(const Wall* wall, unsigned count, uint32_t flags, uint32_t mode)
+/* Without this a marked packet is thrown away, or drawn with its clamped corners. */
+static int can_draw_projected(void)
+{
+    return gr_backend() == GR_BACKEND_OPENGL && gl_renderer_projective_supported_any_target();
+}
+
+/* Is the wall really visible? Also finds out whether the game draws it. */
+static int visible_face(const Wall* wall, unsigned count, uint32_t flags, uint32_t mode)
 {
     /* Only ordinary quads get a second chance, with the opposite winding. */
     const int two_sided = (flags & DNLB_VISIBLE_BOTH_SIDES) != 0;
@@ -210,7 +222,8 @@ static int missing_face(const Wall* wall, unsigned count, uint32_t flags, uint32
             game_draws = nclip(wall->xy[3], wall->xy[1], wall->xy[2]) < 0;
         }
     }
-    return !game_draws;
+    s_pending.game_draws = game_draws;
+    return 1;
 }
 
 static void accept_wall(struct CPUState* cpu, const Wall* wall, unsigned count, unsigned h)
@@ -226,7 +239,7 @@ static void accept_wall(struct CPUState* cpu, const Wall* wall, unsigned count, 
     cpu->gpr[25] = 1u;
     s_pending.count = count;
     s_pending.near_z = h * 0.5f;
-    increment(&s_filled);
+    increment(s_pending.game_draws ? &s_reshaped : &s_filled);
 }
 
 static int test_wall(struct CPUState* cpu, unsigned count)
@@ -245,7 +258,9 @@ static int test_wall(struct CPUState* cpu, unsigned count)
     if (!intersects_view(cpu, &candidate, count, h, mode)) return 0;
     const int32_t limit = (int32_t)psx_mod_read_word(context + DNLB_CONTEXT_DEPTH_LIMIT);
     if ((int32_t)(candidate.max_depth >> 2) >= limit) return 0;
-    if (!missing_face(&candidate, count, cpu->gpr[23], mode)) return 0;
+    if (!visible_face(&candidate, count, cpu->gpr[23], mode)) return 0;
+    /* The game's own version of a wall is better than none. */
+    if (s_pending.game_draws && !can_draw_projected()) return 0;
     /* A wall whose mark cannot be remembered stays with the game. */
     if (s_marks[s_picture].count == DNLB_MARKS_PER_PICTURE) return 0;
     accept_wall(cpu, &candidate, count, h);
@@ -286,9 +301,14 @@ static void link_entry(struct CPUState* cpu, uint32_t address)
         }
     }
     const uint32_t command = packet + DNLB_PACKET_COMMAND_OFFSET;
-    (void)psx_mod_pgxp_require_projection(command, psx_mod_read_word(command));
-    s_marks[s_picture].command[s_marks[s_picture].count++] = command;
-    cpu->gpr[21] = DNLB_BACK_SLOT;
+    if (s_pending.game_draws) {
+        /* Its clamped corners are still a wall: nothing to throw away. Only its first corner must be forgotten. */
+        s_marks[s_picture].word[s_marks[s_picture].count++] = packet + DNLB_PACKET_SXY_OFFSET;
+    } else {
+        (void)psx_mod_pgxp_require_projection(command, psx_mod_read_word(command));
+        s_marks[s_picture].word[s_marks[s_picture].count++] = command;
+        cpu->gpr[21] = DNLB_BACK_SLOT;
+    }
     increment(&s_linked);
 }
 
@@ -296,7 +316,7 @@ void dnlb_near_clip_flip(void)
 {
     s_picture ^= 1u;
     while (s_marks[s_picture].count) {
-        pgxp_invalidate_word(s_marks[s_picture].command[--s_marks[s_picture].count]);
+        pgxp_invalidate_word(s_marks[s_picture].word[--s_marks[s_picture].count]);
     }
 }
 
@@ -336,6 +356,7 @@ static int debug_command(const char* args, char* reply, int capacity)
         atomic_store(&s_tested, 0);
         atomic_store(&s_closer, 0);
         atomic_store(&s_filled, 0);
+        atomic_store(&s_reshaped, 0);
         atomic_store(&s_linked, 0);
         atomic_store(&s_attach_failures, 0);
         atomic_store(&s_other_sizes, 0);
@@ -348,10 +369,11 @@ static int debug_command(const char* args, char* reply, int capacity)
     if (!reply || capacity <= 0) return 0;
     const int used = snprintf(reply, (size_t)capacity,
         "{\"on\":%d,\"polygons_tested\":%llu,\"looked_at_closer\":%llu,"
-        "\"filled\":%llu,\"linked\":%llu,\"attach_failures\":%llu,"
+        "\"filled\":%llu,\"reshaped\":%llu,\"linked\":%llu,\"attach_failures\":%llu,"
         "\"packets_with_another_size\":%llu}",
         s_active && atomic_load(&s_filling),
-        read_count(&s_tested), read_count(&s_closer), read_count(&s_filled), read_count(&s_linked),
+        read_count(&s_tested), read_count(&s_closer), read_count(&s_filled), read_count(&s_reshaped),
+        read_count(&s_linked),
         read_count(&s_attach_failures), read_count(&s_other_sizes));
     if (used >= 0 && used < capacity) return used;
     return snprintf(reply, (size_t)capacity, "%s", capacity > 2 ? "{}" : "");
