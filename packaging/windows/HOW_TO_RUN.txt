@@ -14,6 +14,8 @@ Launcher settings (all seven mods are on by default)
     Renderer: OpenGL by default. Widescreen, Smooth Motion and the full game
     menu need OpenGL.
     Internal resolution: 1x through 32x. 4x is the default.
+    VSync: off by default, so that buttons respond sooner. If the picture
+    tears, turn it on.
     Fullscreen and the other display settings are in the launcher.
 
   Mods > Widescreen

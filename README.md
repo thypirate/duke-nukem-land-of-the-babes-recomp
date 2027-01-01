@@ -134,7 +134,7 @@ duke-nukem-land-of-the-babes-recomp/
 ├── recomp-ui/                     the launcher (submodule: thypirate/recomp-ui fork)
 ├── port-common/                   shared code of these ports, with the menu (submodule: thypirate/psx-port-common)
 ├── CMakeLists.txt                 build file
-├── VERSION                        base version, 0.1.0
+├── VERSION                        version of the newest release
 ├── LICENSE                        MIT license for this port's own code
 └── LICENSE-PolyForm.md            PSXRecomp template files, PolyForm Noncommercial 1.0.0
 ```
