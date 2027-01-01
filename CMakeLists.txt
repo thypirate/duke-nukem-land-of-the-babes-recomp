@@ -61,6 +61,7 @@ psxrecomp_add_game_runtime(psx-runtime
         "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_geometry.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_camera.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_full_models.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_climb.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_response.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_select.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/dnlb_game_menu.c"

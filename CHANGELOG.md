@@ -29,6 +29,8 @@ First release.
   opens inventory in single player.
 - **Full Models.** Keeps full models for characters that lose detail at a
   distance in the original game.
+- **Clean Climbing.** Keeps Duke in front of the fence he climbs. In the
+  original game the wire can cover parts of him.
 - **In-game menu and save states.** F10 or Select + L3 opens the menu.
   F7 opens 12 save state slots with pictures. Save states load only in the
   build that made them; memory cards always carry over.
