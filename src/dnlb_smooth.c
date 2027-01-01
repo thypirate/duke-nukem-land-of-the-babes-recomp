@@ -82,6 +82,9 @@ static const uint32_t DNLB_VARIABLES = 0x8006E1A0u;
 static const uint32_t DNLB_STREAM_STATE = 0x800702A4u;
 static const uint32_t DNLB_STREAM_STATE_END = 0x800702BCu;
 static const uint32_t DNLB_VARIABLES_END = 0x80070608u;
+/* Heads of the five effect lists (laser beams, sparks, glows), two words each, and the count of free effects. */
+static const uint32_t DNLB_EFFECT_LISTS = 0x801098A0u;
+static const uint32_t DNLB_EFFECT_LISTS_END = 0x801098CCu;
 static const uint32_t DNLB_LEVEL_DATA_START_WORD = 0x80108F1Cu;
 static const uint32_t DNLB_RANDOM_STATE = 0x80115DB8u;
 
@@ -372,7 +375,8 @@ static void put_back(uint32_t begin, uint32_t end)
 
 /* Draw steps timers, marks rooms and uses random numbers. It can also hurt or kill the player: the electric arcs of
  * level 1 do. The list heads and the list nodes must go back together. With only the nodes put back, the death in the
- * game's own Draw linked the player to himself, and the game walked that list forever. This also undoes the blend.
+ * game's own Draw linked the player to himself, and the game walked that list forever. The effect lists had the same
+ * fault: shards made inside Draw turned the list into a ring when a laser broke something. This also undoes the blend.
  * Outside these ranges lie the drawing buffer, the stack, sound and disc state, and data that interrupts write. */
 static void put_back_draw_changes(void)
 {
@@ -381,6 +385,7 @@ static void put_back_draw_changes(void)
     /* game variables, players, HUD, level code data */
     put_back(DNLB_PLAYER_COUNT, DNLB_SCENE_BUFFERS);
     put_back(DNLB_SCENE_BUFFERS_END, DNLB_LIST_USED);
+    put_back(DNLB_EFFECT_LISTS, DNLB_EFFECT_LISTS_END);
     put_back(DNLB_FOLLOW_CAMERA, 0x8010AE18u); /* cameras */
     put_back(DNLB_RANDOM_STATE, DNLB_RANDOM_STATE + 4u);
     put_back(ram_read_word(s_cur, DNLB_LEVEL_DATA_START_WORD), DNLB_LEVEL_DATA_END);
