@@ -225,9 +225,9 @@ build-win/dnlb_smooth_test.exe
 - The game draws 512x240 in the menu and in the level that was seen.
 - Level data: `LEVELxx.BIN` (rooms, portals, geometry), `LEVELxx.COL` (collision), `LEVELxx.TBX` (textures).
   The formats of `.BIN` and `.COL` match the public notes on *Duke Nukem: Time to Kill*, an earlier game of the same
-  studio: all 23 `.COL` files and 22 of the 23 `.BIN` files parse with them. This suggests a shared engine
-  family. Whether the frame loop, camera and player records match is not tested. **No address from Time to Kill
-  applies here.**
+  studio: all 23 `.COL` files and all 23 `.BIN` files parse with them. The frame loop and the camera and player
+  records have the same design at other addresses, so it is most likely the same engine. Not compared: the player's
+  animation, deltas and states. **No address from Time to Kill applies here.**
 
 ## Overlays
 
@@ -371,7 +371,7 @@ before you delete the folder.
 ## Conventions
 
 - `scratchpad.md` (local) is the running log: baseline facts, findings, decisions, open questions, and a "Session
-  handoff" at the end. `plan.md` (local) holds the phases and the next steps. Read both first; update both after
+  handoff" at the top. `plan.md` (local) holds the phases and the next steps. Read both first; update both after
   every change or decision.
 - **Agent skills.** Load `ps1-recomp` before PSXRecomp work. It is a copy from `thypirate/psx-recomp-skills` in
   `.claude/skills/` and `.agents/skills/` (gitignored). Re-copy it after each skills release. A new worktree doesn't
