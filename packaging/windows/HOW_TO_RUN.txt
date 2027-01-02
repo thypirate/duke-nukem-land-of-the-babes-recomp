@@ -75,6 +75,11 @@ Updating
   Save to the memory card first. Then build the new kit and copy your old
   saves folder into it.
 
+New versions
+  The launcher tells you when a new version is out. It asks GitHub at most
+  once a day and downloads nothing. You can turn it off under
+  Settings > General.
+
 Known
   Level 11 can run a little below 60 frames per second.
 

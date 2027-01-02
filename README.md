@@ -51,6 +51,9 @@ Also in this port:
 - **Save states**: F7 opens 12 slots with pictures. A save state loads only in the build that made it. Memory cards
   always carry over.
 - **Analog movement**: the game's left-stick analog movement is on. Walk at half tilt, run at full tilt.
+- **Notice of a new version** in the launcher. The launcher tells you when a new version is out. It asks GitHub at most
+  once a day and downloads nothing. GitHub sees your internet address, as with every visit. You can turn it
+  off under Settings, General.
 
 | Game detail | Value |
 | --------- | ---------- |
