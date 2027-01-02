@@ -93,6 +93,10 @@ pgxp_depth_buffer = false
 # on for one run.
 vsync = "off"
 
+[launcher]
+# Where the launcher looks for a newer release, at most once a day. The player can turn it off.
+update_repo = "thypirate/duke-nukem-land-of-the-babes-recomp"
+
 [controller]
 default_mode = "analog" # the game's own analog movement and the right-stick camera need it
 
